@@ -932,7 +932,7 @@ struct ContentView: View {
     }
 
     private func updateLocalMemoryFromSpeech(_ text: String) {
-        let triggers = ["最喜欢听的是", "最喜欢听", "喜欢听的是", "最爱的歌是", "爱听的是"]
+        let triggers = ["最喜欢听的歌是", "喜欢听的歌是", "最喜欢的歌是", "最喜欢听的是", "喜欢听的是", "最爱的歌是", "爱听的是", "最喜欢听", "喜欢听"]
         for t in triggers {
             if let range = text.range(of: t) {
                 let raw = String(text[range.upperBound...])

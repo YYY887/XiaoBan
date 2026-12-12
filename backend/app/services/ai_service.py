@@ -31,16 +31,22 @@ MUSIC_TOOLS = [
 ]
 
 
-async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Optional[Dict[str, Any]]:
+async def _try_music_tool_call(
+    elder_id: str,
+    elder_name: str,
+    text: str,
+    memories: Optional[List[str]] = None,
+) -> Optional[Dict[str, Any]]:
     """通过 LLM Function Calling (tools) 判断是否触发落雪音源点歌并推送给老人播放"""
     if not settings.AI_API_KEY:
         return None
     music_hints = ("放歌", "放一首", "放首", "放个", "点歌", "播放", "唱", "音乐", "越剧", "评书", "戏曲", "换一首", "下一首", "再来一首", "换首歌", "换歌", "来一首", "我想听", "听一首", "听首", "听歌")
     # 纯偏好声明（如“我最喜欢听的是雨爱”）应先走记忆更新，不直接拦截成点歌
-    if any(p in text for p in ("最喜欢听", "最爱的歌", "喜欢听的是")) and not any(a in text for a in ("放", "播放", "点歌", "换一首", "来一首")):
+    if any(p in text for p in ("最喜欢听", "最喜欢的歌", "最爱的歌", "喜欢听的是", "喜欢听的歌")) and not any(a in text for a in ("放", "播放", "点歌", "换一首", "来一首")):
         return None
     if not any(h in text for h in music_hints):
         return None
+    mem_hint = "\n".join(memories or [])
     base_url = settings.AI_BASE_URL.rstrip("/")
     track = None
     try:
@@ -57,7 +63,7 @@ async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Opt
                     "messages": [
                         {
                             "role": "system",
-                            "content": f"你是AI暖伴小伴。如果用户想给{elder_name}听歌、点歌或播放音乐/戏曲（即使没说具体歌名，也要选一首适合长辈的经典老歌或戏曲），请务必调用 search_and_play_music 工具。",
+                            "content": f"你是AI暖伴小伴。如果用户想给{elder_name}听歌、点歌或播放音乐/戏曲，请务必调用 search_and_play_music 工具。如果用户没有指定具体歌名（如只说“放首歌”“放我喜欢的歌”），请优先根据以下【老人最新记忆】中的音乐偏好点歌：\n{mem_hint or '暂无'}",
                         },
                         {"role": "user", "content": text},
                     ],
@@ -87,7 +93,17 @@ async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Opt
         try:
             from app.services.music_service import search_and_resolve_music
             m = re.search(r"《([^》]+)》", text)
-            fallback_q = m.group(1).strip() if m else ("梁祝" if "张" in elder_name else "甜蜜蜜")
+            if m:
+                fallback_q = m.group(1).strip()
+            else:
+                mem_song = None
+                for ml in (memories or []):
+                    if any(k in ml for k in ("喜欢听", "最爱", "hobby", "preference")):
+                        mm = re.search(r"《([^》]+)》", ml)
+                        if mm:
+                            mem_song = mm.group(1).strip()
+                            break
+                fallback_q = mem_song or ("梁祝" if "张" in elder_name else "甜蜜蜜")
             track = await search_and_resolve_music(fallback_q)
         except Exception as e:
             print(f"[music_tool_call] fallback error: {e}")
@@ -428,9 +444,12 @@ async def process_elder_message(
             "call_caregiver": True,
         }
 
-    # 0.8 确定性偏好/记忆更新（如“我最喜欢听的是雨爱”“我不吃辣了”）
+    # 0.8 确定性偏好/记忆更新（如“我最喜欢听的歌是雨爱”“我最喜欢听的是雨爱”）
     pref_memory_updated = False
-    music_pref_match = re.search(r"(?:最喜欢听(?:的是)?|喜欢听(?:的是)?|最爱的歌(?:是)?|爱听(?:的是)?)\s*[《\"]?([^，。！？\n《》\"]{1,24})[》\"]?", user_text)
+    music_pref_match = re.search(
+        r"(?:最喜欢听的歌(?:是)?|喜欢听的歌(?:是)?|最喜欢的歌(?:是)?|最喜欢听(?:的是)?|喜欢听(?:的是)?|最爱的歌(?:是)?|爱听(?:的是)?)\s*[《\"]?([^，。！？\n《》\"]{1,24})[》\"]?",
+        user_text,
+    )
     if music_pref_match and not any(a in user_text for a in ("帮我放", "放一首", "换一首", "播放一下")):
         fav_song = music_pref_match.group(1).strip()
         if fav_song and fav_song not in ("歌", "音乐", "戏", "曲"):
@@ -490,8 +509,8 @@ async def process_elder_message(
   "reminder_ops": null 或 {{"title": "提醒标题", "time_str": "时间"}}
 }}"""
 
-    # 1.5 落雪音源 Tool Calling 点歌（若老人明确要求听歌/点戏）
-    music_track = await _try_music_tool_call(elder_id, elder.name, user_text)
+    # 1.5 落雪音源 Tool Calling 点歌（传入最新记忆，若老人未指定歌名则按最新喜好播放）
+    music_track = await _try_music_tool_call(elder_id, elder.name, user_text, memories=mem_lines)
     if music_track:
         reply_text = f"好的{elder.name}，这就为您播放《{music_track['title']}》（{music_track['artist']}），您慢慢欣赏！"
         msg = store.add_message(elder_id, "agent", reply_text, intent="chat", safety_triggered=False)
