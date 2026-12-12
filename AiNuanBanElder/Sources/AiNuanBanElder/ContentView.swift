@@ -1,6 +1,5 @@
 import AVFoundation
 import AudioToolbox
-import LiveKit
 import SwiftUI
 import UIKit
 
@@ -560,8 +559,8 @@ struct ContentView: View {
                     isOutgoing: callStatus == "calling_caregiver" || callStatus == "calling_family",
                     isMuted: liveCall.isMuted,
                     isVideoEnabled: liveCall.isVideoEnabled,
-                    remoteVideoTrack: liveCall.remoteVideoTrack,
-                    localVideoTrack: liveCall.localVideoTrack,
+                    remoteVideoImage: liveCall.remoteVideoImage,
+                    localCaptureSession: liveCall.captureSession,
                     onToggleMute: {
                         liveCall.toggleMute()
                     },
@@ -965,8 +964,8 @@ struct IncomingCallOverlay: View {
     let isOutgoing: Bool
     let isMuted: Bool
     let isVideoEnabled: Bool
-    let remoteVideoTrack: VideoTrack?
-    let localVideoTrack: VideoTrack?
+    let remoteVideoImage: UIImage?
+    let localCaptureSession: AVCaptureSession?
     let onToggleMute: () -> Void
     let onToggleVideo: () -> Void
     let onAnswer: () -> Void
@@ -992,8 +991,10 @@ struct IncomingCallOverlay: View {
             .ignoresSafeArea()
 
             // 对方实时视频画面（全屏铺底）
-            if let remoteTrack = remoteVideoTrack {
-                SwiftUIVideoView(remoteTrack, layoutMode: .fill, mirrorMode: .auto)
+            if let remoteImg = remoteVideoImage {
+                Image(uiImage: remoteImg)
+                    .resizable()
+                    .scaledToFill()
                     .ignoresSafeArea()
                     .overlay(
                         LinearGradient(
@@ -1012,11 +1013,11 @@ struct IncomingCallOverlay: View {
             }
 
             // 右上角可自由拖拽的本地画中画摄像头预览
-            if isVideoEnabled, let localTrack = localVideoTrack {
+            if isVideoEnabled, let session = localCaptureSession {
                 VStack {
                     HStack {
                         Spacer()
-                        SwiftUIVideoView(localTrack, layoutMode: .fill, mirrorMode: .auto)
+                        LocalCameraPreview(session: session)
                             .frame(width: 108, height: 150)
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                             .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.75), lineWidth: 2))
@@ -1045,7 +1046,7 @@ struct IncomingCallOverlay: View {
             VStack {
                 // 顶部来源标签
                 HStack(spacing: 6) {
-                    Image(systemName: isVideoEnabled || remoteVideoTrack != nil ? "video.fill" : "phone.badge.waveform.fill")
+                    Image(systemName: isVideoEnabled || remoteVideoImage != nil ? "video.fill" : "phone.badge.waveform.fill")
                         .foregroundStyle(.green)
                     Text(isRinging ? (isFamilyCall ? "家人亲情来电" : "养老院内部呼叫") : (isOutgoing ? (isFamilyCall ? "正在呼叫家人…" : "正在呼叫护理员…") : "通话中 \(formattedTime)"))
                 }
@@ -1060,7 +1061,7 @@ struct IncomingCallOverlay: View {
                 Spacer()
 
                 // 对方未开视频时显示头像与波纹
-                if remoteVideoTrack == nil {
+                if remoteVideoImage == nil {
                     VStack(spacing: 18) {
                         ZStack {
                             if isRinging {

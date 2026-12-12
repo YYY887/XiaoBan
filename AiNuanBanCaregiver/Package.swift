@@ -13,20 +13,14 @@ let package = Package(
             targets: ["AiNuanBanCaregiver"]
         ),
     ],
-    dependencies: [
-        .package(url: "https://github.com/livekit/client-sdk-swift.git", from: "2.0.0"),
-    ],
     targets: [
         .target(
             name: "AiNuanBanCaregiver",
-            dependencies: [
-                .product(name: "LiveKit", package: "client-sdk-swift"),
-            ],
             resources: [
                 .process("Resources")
             ],
             linkerSettings: [
-                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "SwiftUI", "-Xlinker", "-ObjC"])
+                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "SwiftUI"])
             ]
         ),
     ]
