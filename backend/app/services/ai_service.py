@@ -35,7 +35,7 @@ async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Opt
     """通过 LLM Function Calling (tools) 判断是否触发落雪音源点歌并推送给老人播放"""
     if not settings.AI_API_KEY:
         return None
-    music_hints = ("听", "放歌", "放一首", "放首", "点歌", "播放", "唱", "音乐", "越剧", "评书", "戏曲")
+    music_hints = ("听", "放歌", "放一首", "放首", "放个", "点歌", "播放", "唱", "音乐", "越剧", "评书", "戏曲", "换一首", "下一首", "再来一首", "换首歌", "换歌", "来一首", "一首")
     if not any(h in text for h in music_hints):
         return None
     base_url = settings.AI_BASE_URL.rstrip("/")
@@ -79,10 +79,12 @@ async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Opt
     except Exception as e:
         print(f"[music_tool_call] error: {e}")
 
-    if not track and any(h in text for h in ("放歌", "放一首", "放首", "点歌", "听歌", "来首歌", "播放")):
+    if not track and any(h in text for h in ("放歌", "放一首", "放首", "放个", "点歌", "听歌", "来首歌", "播放", "换一首", "下一首", "再来一首", "换首歌", "换歌", "来一首")):
         try:
             from app.services.music_service import search_and_resolve_music
-            track = await search_and_resolve_music("梁祝" if "张" in elder_name else "甜蜜蜜")
+            m = re.search(r"《([^》]+)》", text)
+            fallback_q = m.group(1).strip() if m else ("梁祝" if "张" in elder_name else "甜蜜蜜")
+            track = await search_and_resolve_music(fallback_q)
         except Exception as e:
             print(f"[music_tool_call] fallback error: {e}")
 

@@ -233,6 +233,7 @@ struct ContentView: View {
             }
         }
         .task {
+            restoreCached()
             await refreshAll()
             while !Task.isCancelled {
                 let isRinging = (elderState?.live_state.call_status ?? "idle") != "idle"
@@ -242,12 +243,36 @@ struct ContentView: View {
         }
     }
 
+    private func restoreCached() {
+        if let d = UserDefaults.standard.data(forKey: "cached_fm_elders"),
+           let list = try? JSONDecoder().decode([ElderProfile].self, from: d), !list.isEmpty {
+            elders = list
+        }
+        if let d = UserDefaults.standard.data(forKey: "cached_fm_state_\(selectedElderId)"),
+           let st = try? JSONDecoder().decode(ElderStateResponse.self, from: d) {
+            elderState = st
+        }
+        if let d = UserDefaults.standard.data(forKey: "cached_fm_report_\(selectedElderId)"),
+           let rep = try? JSONDecoder().decode(FamilyReportResponse.self, from: d) {
+            report = rep
+        }
+    }
+
     private func refreshAll() async {
         do {
             elders = try await APIClient.shared.fetchElders()
+            if let d = try? JSONEncoder().encode(elders) {
+                UserDefaults.standard.set(d, forKey: "cached_fm_elders")
+            }
             let state = try await APIClient.shared.fetchElderState(elderId: selectedElderId)
             elderState = state
+            if let d = try? JSONEncoder().encode(state) {
+                UserDefaults.standard.set(d, forKey: "cached_fm_state_\(selectedElderId)")
+            }
             report = try? await APIClient.shared.fetchReport(elderId: selectedElderId)
+            if let rep = report, let d = try? JSONEncoder().encode(rep) {
+                UserDefaults.standard.set(d, forKey: "cached_fm_report_\(selectedElderId)")
+            }
             if state.live_state.call_status == "in_call_family" && !liveCall.isConnected {
                 FamilyRingtonePlayer.shared.stopRinging()
                 liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {

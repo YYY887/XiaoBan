@@ -616,6 +616,7 @@ struct ContentView: View {
             }
         }
         .task {
+            restoreCachedState()
             ElderRingtonePlayer.shared.requestNotificationPermission()
             audio.configureAudioSession()
             fallDetector.startMonitoring { gForce in
@@ -758,12 +759,34 @@ struct ContentView: View {
         }
     }
 
+    private func restoreCachedState() {
+        if let listData = UserDefaults.standard.data(forKey: "cached_elders_list"),
+           let list = try? JSONDecoder().decode([ElderProfile].self, from: listData),
+           !list.isEmpty {
+            elders = list
+        }
+        if let stateData = UserDefaults.standard.data(forKey: "cached_elder_state_\(selectedElderId)"),
+           let cached = try? JSONDecoder().decode(ElderStateResponse.self, from: stateData) {
+            elderState = cached
+            initializedElderId = cached.elder.id
+            cached.messages.forEach { playedIds.insert($0.id) }
+            if let mAt = cached.live_state.music_updated_at {
+                lastMusicUpdatedAt = mAt
+            }
+        }
+    }
+
     private func loadInitial() async {
         do {
             elders = try await APIClient.shared.fetchElders()
+            if let d = try? JSONEncoder().encode(elders) {
+                UserDefaults.standard.set(d, forKey: "cached_elders_list")
+            }
             await refreshState()
         } catch {
-            statusBanner = "无法连接后端：\(APIClient.shared.baseURL)"
+            if elderState == nil {
+                statusBanner = "无法连接后端：\(APIClient.shared.baseURL)"
+            }
         }
     }
 
@@ -772,10 +795,16 @@ struct ContentView: View {
             if elders.isEmpty {
                 if let list = try? await APIClient.shared.fetchElders(), !list.isEmpty {
                     elders = list
+                    if let d = try? JSONEncoder().encode(list) {
+                        UserDefaults.standard.set(d, forKey: "cached_elders_list")
+                    }
                 }
             }
             let state = try await APIClient.shared.fetchElderState(elderId: selectedElderId)
             elderState = state
+            if let d = try? JSONEncoder().encode(state) {
+                UserDefaults.standard.set(d, forKey: "cached_elder_state_\(selectedElderId)")
+            }
             if statusBanner?.hasPrefix("无法连接") == true {
                 statusBanner = nil
             }

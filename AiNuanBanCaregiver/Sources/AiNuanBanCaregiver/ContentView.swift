@@ -1675,12 +1675,32 @@ struct ContentView: View {
         }
     }
 
+    private func restoreCached() {
+        if let ovData = UserDefaults.standard.data(forKey: "cached_cg_overview"),
+           let ov = try? JSONDecoder().decode(OverviewResponse.self, from: ovData) {
+            overview = ov
+        }
+        if let stData = UserDefaults.standard.data(forKey: "cached_cg_state_\(selectedElderId)"),
+           let st = try? JSONDecoder().decode(ElderStateResponse.self, from: stData) {
+            elderState = st
+        }
+    }
+
     private func refreshAll() async {
+        if overview == nil {
+            restoreCached()
+        }
         do {
             let ov = try await APIClient.shared.fetchOverview()
             overview = ov
+            if let d = try? JSONEncoder().encode(ov) {
+                UserDefaults.standard.set(d, forKey: "cached_cg_overview")
+            }
             let state = try await APIClient.shared.fetchElderState(elderId: selectedElderId)
             elderState = state
+            if let d = try? JSONEncoder().encode(state) {
+                UserDefaults.standard.set(d, forKey: "cached_cg_state_\(selectedElderId)")
+            }
 
             if !initialized {
                 initialized = true
