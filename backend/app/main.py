@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Dict, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -277,6 +277,100 @@ async def push_music_to_elder(elder_id: str, payload: MusicPlayRequest):
 @app.post("/api/elder/{elder_id}/music/stop")
 def stop_elder_music(elder_id: str):
     return store.update_music_state(elder_id, None, None, None, None)
+
+
+def _make_livekit_jwt(api_key: str, api_secret: str, room: str, identity: str, name: str = "", ttl: int = 3600) -> str:
+    import base64, hashlib, hmac, json, time
+    def _b64u(data: bytes) -> str:
+        return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+    now = int(time.time())
+    header = {"alg": "HS256", "typ": "JWT"}
+    payload = {
+        "iss": api_key,
+        "sub": identity,
+        "name": name or identity,
+        "iat": now,
+        "nbf": now - 5,
+        "exp": now + ttl,
+        "video": {
+            "roomJoin": True,
+            "room": room,
+            "canPublish": True,
+            "canSubscribe": True,
+            "canPublishData": True,
+        },
+    }
+    signing_input = f"{_b64u(json.dumps(header, separators=(',', ':')).encode())}.{_b64u(json.dumps(payload, separators=(',', ':')).encode())}"
+    sig = hmac.new(api_secret.encode("utf-8"), signing_input.encode("ascii"), hashlib.sha256).digest()
+    return f"{signing_input}.{_b64u(sig)}"
+
+
+@app.get("/api/livekit/token")
+def get_livekit_token(elder_id: str, role: str, name: str = "", channel: str = "default"):
+    import os
+    api_key = os.getenv("LIVEKIT_API_KEY", "xiaoban_lk_key")
+    api_secret = os.getenv("LIVEKIT_API_SECRET", "xiaoban_lk_secret_2026_9f8a7b6c5d4e3f2a")
+    livekit_url = os.getenv("LIVEKIT_PUBLIC_URL", "wss://xiaoban.qianqiu.dev")
+    room_name = f"call_{elder_id}_{channel}" if channel and channel != "default" else f"call_{elder_id}"
+    identity = f"{role}_{elder_id}"
+    token = _make_livekit_jwt(api_key, api_secret, room=room_name, identity=identity, name=name or role)
+    return {"url": livekit_url, "token": token, "room": room_name, "identity": identity}
+
+
+@app.get("/rtc/validate")
+async def proxy_livekit_validate(request: Request):
+    import httpx
+    from fastapi.responses import Response
+    qs = request.url.query
+    target = f"http://127.0.0.1:7880/rtc/validate{('?' + qs) if qs else ''}"
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.get(target)
+    return Response(content=resp.content, status_code=resp.status_code, media_type=resp.headers.get("content-type", "text/plain"))
+
+
+@app.websocket("/rtc")
+async def proxy_livekit_rtc(websocket: WebSocket):
+    import websockets
+    await websocket.accept()
+    qs = websocket.url.query
+    target = f"ws://127.0.0.1:7880/rtc{('?' + qs) if qs else ''}"
+    try:
+        async with websockets.connect(target, max_size=None) as lk_ws:
+            async def client_to_lk():
+                try:
+                    while True:
+                        msg = await websocket.receive()
+                        if msg.get("type") == "websocket.disconnect":
+                            break
+                        if "bytes" in msg and msg["bytes"] is not None:
+                            await lk_ws.send(msg["bytes"])
+                        elif "text" in msg and msg["text"] is not None:
+                            await lk_ws.send(msg["text"])
+                except Exception:
+                    pass
+
+            async def lk_to_client():
+                try:
+                    async for msg in lk_ws:
+                        if isinstance(msg, (bytes, bytearray)):
+                            await websocket.send_bytes(bytes(msg))
+                        else:
+                            await websocket.send_text(str(msg))
+                except Exception:
+                    pass
+
+            t1 = asyncio.create_task(client_to_lk())
+            t2 = asyncio.create_task(lk_to_client())
+            done, pending = await asyncio.wait({t1, t2}, return_when=asyncio.FIRST_COMPLETED)
+            for p in pending:
+                p.cancel()
+    except Exception as e:
+        print(f"[livekit-proxy] error: {e}")
+    finally:
+        try:
+            await websocket.close()
+        except Exception:
+            pass
 
 
 # WebRTC 实时语音通话信令转发中心

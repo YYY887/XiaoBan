@@ -1,5 +1,6 @@
 import AudioToolbox
 import AVFoundation
+import LiveKit
 import SwiftUI
 import UIKit
 
@@ -172,8 +173,8 @@ struct ContentView: View {
                     isRingingOut: callStatus == "ringing_elder" || callStatus == "ringing_elder_family",
                     isMuted: liveCall.isMuted,
                     isVideoEnabled: liveCall.isVideoEnabled,
-                    remoteVideoImage: liveCall.remoteVideoImage,
-                    localCaptureSession: liveCall.captureSession,
+                    remoteVideoTrack: liveCall.remoteVideoTrack,
+                    localVideoTrack: liveCall.localVideoTrack,
                     onToggleMute: { liveCall.toggleMute() },
                     onToggleVideo: { liveCall.toggleVideo() },
                     onAnswer: {
@@ -1744,8 +1745,8 @@ struct CaregiverCallOverlay: View {
     let isRingingOut: Bool
     let isMuted: Bool
     let isVideoEnabled: Bool
-    let remoteVideoImage: UIImage?
-    let localCaptureSession: AVCaptureSession?
+    let remoteVideoTrack: VideoTrack?
+    let localVideoTrack: VideoTrack?
     let onToggleMute: () -> Void
     let onToggleVideo: () -> Void
     let onAnswer: () -> Void
@@ -1763,10 +1764,8 @@ struct CaregiverCallOverlay: View {
             )
             .ignoresSafeArea()
 
-            if let remoteImg = remoteVideoImage {
-                Image(uiImage: remoteImg)
-                    .resizable()
-                    .scaledToFill()
+            if let remoteTrack = remoteVideoTrack {
+                SwiftUIVideoView(remoteTrack, layoutMode: .fill, mirrorMode: .auto)
                     .ignoresSafeArea()
                 LinearGradient(
                     colors: [Color.black.opacity(0.45), .clear, .clear, Color.black.opacity(0.65)],
@@ -1776,11 +1775,11 @@ struct CaregiverCallOverlay: View {
                 .ignoresSafeArea()
             }
 
-            if isVideoEnabled, let session = localCaptureSession {
+            if isVideoEnabled, let localTrack = localVideoTrack {
                 VStack {
                     HStack {
                         Spacer()
-                        LocalCameraPreview(session: session)
+                        SwiftUIVideoView(localTrack, layoutMode: .fill, mirrorMode: .auto)
                             .frame(width: 104, height: 144)
                             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .overlay(
@@ -1812,7 +1811,7 @@ struct CaregiverCallOverlay: View {
 
                 Spacer()
 
-                if remoteVideoImage == nil {
+                if remoteVideoTrack == nil {
                     VStack(spacing: 14) {
                         ZStack {
                             Circle()

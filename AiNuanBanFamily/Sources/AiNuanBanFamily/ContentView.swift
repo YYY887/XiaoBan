@@ -1,5 +1,6 @@
 import AudioToolbox
 import AVFoundation
+import LiveKit
 import SwiftUI
 import UIKit
 
@@ -179,8 +180,8 @@ struct ContentView: View {
                     isRingingOut: callStatus == "ringing_elder_family",
                     isMuted: liveCall.isMuted,
                     isVideoEnabled: liveCall.isVideoEnabled,
-                    remoteVideoImage: liveCall.remoteVideoImage,
-                    localCaptureSession: liveCall.captureSession,
+                    remoteVideoTrack: liveCall.remoteVideoTrack,
+                    localVideoTrack: liveCall.localVideoTrack,
                     onToggleMute: { liveCall.toggleMute() },
                     onToggleVideo: { liveCall.toggleVideo() },
                     onAnswer: {
@@ -268,8 +269,8 @@ struct FamilyCallOverlay: View {
     let isRingingOut: Bool
     let isMuted: Bool
     let isVideoEnabled: Bool
-    let remoteVideoImage: UIImage?
-    let localCaptureSession: AVCaptureSession?
+    let remoteVideoTrack: VideoTrack?
+    let localVideoTrack: VideoTrack?
     let onToggleMute: () -> Void
     let onToggleVideo: () -> Void
     let onAnswer: () -> Void
@@ -282,15 +283,15 @@ struct FamilyCallOverlay: View {
             LinearGradient(colors: [Color(red: 0.12, green: 0.19, blue: 0.28), .black], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
 
-            if let remoteImg = remoteVideoImage {
-                Image(uiImage: remoteImg).resizable().scaledToFill().ignoresSafeArea()
+            if let remoteTrack = remoteVideoTrack {
+                SwiftUIVideoView(remoteTrack, layoutMode: .fill, mirrorMode: .auto).ignoresSafeArea()
             }
 
-            if isVideoEnabled, let session = localCaptureSession {
+            if isVideoEnabled, let localTrack = localVideoTrack {
                 VStack {
                     HStack {
                         Spacer()
-                        LocalCameraPreview(session: session)
+                        SwiftUIVideoView(localTrack, layoutMode: .fill, mirrorMode: .auto)
                             .frame(width: 100, height: 140)
                             .clipShape(RoundedRectangle(cornerRadius: 14))
                             .padding(.top, 54)
@@ -308,7 +309,7 @@ struct FamilyCallOverlay: View {
 
                 Spacer()
 
-                if remoteVideoImage == nil {
+                if remoteVideoTrack == nil {
                     Text(elderName).font(.largeTitle.bold()).foregroundStyle(.white)
                 }
 
