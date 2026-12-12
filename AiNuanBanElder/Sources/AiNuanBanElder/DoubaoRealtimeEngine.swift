@@ -54,11 +54,16 @@ final class DoubaoRealtimeEngine {
         wsTask = nil
 
         engine?.inputNode.removeTap(onBus: 0)
+        try? engine?.inputNode.setVoiceProcessingEnabled(false)
         playerNode?.stop()
         engine?.stop()
         engine = nil
         playerNode = nil
         playFormat = nil
+
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func setupAudio() {
