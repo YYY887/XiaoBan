@@ -41,8 +41,10 @@ export class WebRTCAudioCall {
     this.closeSignaling()
     return new Promise((resolve) => {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const host = window.location.hostname || '127.0.0.1'
-      const wsUrl = `${proto}//${host}:8001/ws/call/${this.elderId}/${this.role}`
+      const host = window.location.port === '5173'
+        ? `${window.location.hostname || '127.0.0.1'}:8001`
+        : (window.location.host || '127.0.0.1:8001')
+      const wsUrl = `${proto}//${host}/ws/call/${this.elderId}/${this.role}`
       const ws = new WebSocket(wsUrl)
       this.ws = ws
 
