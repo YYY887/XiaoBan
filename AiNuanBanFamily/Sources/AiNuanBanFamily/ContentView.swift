@@ -8,7 +8,7 @@ struct ContentView: View {
     @State private var selectedElderId = "elder_zhang"
     @State private var elderState: ElderStateResponse?
     @State private var report: FamilyReportResponse?
-    @State private var liveCall = LiveCallEngine()
+    @StateObject private var liveCall = LiveCallEngine()
 
     @State private var senderName = "外孙小宇（家属）"
     @State private var messageText = ""

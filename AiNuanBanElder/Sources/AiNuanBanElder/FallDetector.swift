@@ -1,15 +1,14 @@
 import AudioToolbox
 @preconcurrency import CoreMotion
+import Combine
 import Foundation
-import Observation
 
 @MainActor
-@Observable
-final class FallDetector {
-    var isEnabled = true
-    var fallAlertActive = false
-    var countdownSeconds = 15
-    var lastImpactG: Double = 0.0
+final class FallDetector: ObservableObject {
+    @Published var isEnabled = true
+    @Published var fallAlertActive = false
+    @Published var countdownSeconds = 15
+    @Published var lastImpactG: Double = 0.0
 
     private let motionManager = CMMotionManager()
     private var countdownTask: Task<Void, Never>?

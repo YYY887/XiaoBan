@@ -125,10 +125,10 @@ struct VoiceWaveformView: View {
 }
 
 struct ContentView: View {
-    @State private var audio = AudioManager()
-    @State private var liveCall = LiveCallAudioEngine()
-    @State private var doubaoCall = DoubaoRealtimeEngine()
-    @State private var fallDetector = FallDetector()
+    @StateObject private var audio = AudioManager()
+    @StateObject private var liveCall = LiveCallAudioEngine()
+    @StateObject private var doubaoCall = DoubaoRealtimeEngine()
+    @StateObject private var fallDetector = FallDetector()
     @State private var elders: [ElderProfile] = []
     @State private var selectedElderId: String = UserDefaults.standard.string(forKey: "selected_elder_id") ?? "elder_zhang"
     @State private var elderState: ElderStateResponse?

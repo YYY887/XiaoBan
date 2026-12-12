@@ -1,15 +1,14 @@
 @preconcurrency import AVFoundation
+import Combine
 import Foundation
-import Observation
 
 @MainActor
-@Observable
-final class DoubaoRealtimeEngine {
-    var isActive = false
-    var isMuted = false
-    var statusText = "未连接"
-    var liveUserText = ""
-    var liveAgentText = ""
+final class DoubaoRealtimeEngine: ObservableObject {
+    @Published var isActive = false
+    @Published var isMuted = false
+    @Published var statusText = "未连接"
+    @Published var liveUserText = ""
+    @Published var liveAgentText = ""
 
     private var wsTask: URLSessionWebSocketTask?
     private var engine: AVAudioEngine?

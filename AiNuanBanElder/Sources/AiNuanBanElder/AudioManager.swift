@@ -1,19 +1,18 @@
 import AudioToolbox
 import AVFoundation
+import Combine
 import Foundation
-import Observation
 import UserNotifications
 
 @MainActor
-@Observable
-final class AudioManager: NSObject, AVAudioPlayerDelegate {
-    var isRecording = false
-    var isSpeaking = false
-    var isPlayingMusic = false
-    var isMusicPaused = false
-    var musicCurrentTime: Double = 0
-    var musicDuration: Double = 0
-    var micLevel: Double = 0.0
+final class AudioManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
+    @Published var isRecording = false
+    @Published var isSpeaking = false
+    @Published var isPlayingMusic = false
+    @Published var isMusicPaused = false
+    @Published var musicCurrentTime: Double = 0
+    @Published var musicDuration: Double = 0
+    @Published var micLevel: Double = 0.0
 
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?

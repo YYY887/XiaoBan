@@ -1,18 +1,17 @@
 @preconcurrency import AVFoundation
+import Combine
 import CoreImage
 import Foundation
-import Observation
 import SwiftUI
 import UIKit
 
 @MainActor
-@Observable
-final class LiveCallAudioEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
-    var isConnected = false
-    var isMuted = false
-    var isVideoEnabled = false
-    var remoteVideoImage: UIImage?
-    var captureSession: AVCaptureSession?
+final class LiveCallAudioEngine: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    @Published var isConnected = false
+    @Published var isMuted = false
+    @Published var isVideoEnabled = false
+    @Published var remoteVideoImage: UIImage?
+    @Published var captureSession: AVCaptureSession?
 
     private var wsTask: URLSessionWebSocketTask?
     private var engine: AVAudioEngine?
@@ -141,8 +140,14 @@ final class LiveCallAudioEngine: NSObject, AVCaptureVideoDataOutputSampleBufferD
         if session.canAddOutput(output) {
             session.addOutput(output)
         }
-        if let conn = output.connection(with: .video), conn.isVideoRotationAngleSupported(90) {
-            conn.videoRotationAngle = 90
+        if let conn = output.connection(with: .video) {
+            if #available(iOS 17.0, *) {
+                if conn.isVideoRotationAngleSupported(90) {
+                    conn.videoRotationAngle = 90
+                }
+            } else if conn.isVideoOrientationSupported {
+                conn.videoOrientation = .portrait
+            }
             conn.isVideoMirrored = true
         }
 

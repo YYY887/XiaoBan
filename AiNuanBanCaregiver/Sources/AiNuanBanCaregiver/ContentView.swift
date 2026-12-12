@@ -37,8 +37,8 @@ struct ContentView: View {
     @State private var overview: OverviewResponse?
     @State private var selectedElderId = "elder_zhang"
     @State private var elderState: ElderStateResponse?
-    @State private var liveCall = LiveCallEngine()
-    @State private var voiceRecorder = CaregiverVoiceRecorder()
+    @StateObject private var liveCall = LiveCallEngine()
+    @StateObject private var voiceRecorder = CaregiverVoiceRecorder()
     @State private var isTranscribing = false
     @State private var familyMsgText = ""
     @State private var familyRemTitle = ""
@@ -392,7 +392,7 @@ struct ContentView: View {
                             }
                         }
                         .padding(16)
-                        .onChange(of: chatHistory.count) { _, _ in
+                        .onChange(of: chatHistory.count) { _ in
                             if let last = chatHistory.last?.id {
                                 withAnimation { proxy.scrollTo(last, anchor: .bottom) }
                             }
@@ -1077,7 +1077,7 @@ struct ContentView: View {
                             Text("家人端").tag("family")
                         }
                         .pickerStyle(.segmented)
-                        .onChange(of: roleMode) { _, _ in
+                        .onChange(of: roleMode) { _ in
                             selectedTab = 0
                             Task {
                                 familyReport = try? await APIClient.shared.fetchFamilyReport(elderId: selectedElderId)
