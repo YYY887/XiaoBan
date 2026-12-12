@@ -126,15 +126,21 @@ onMounted(async () => {
   await refreshState()
   await loadHealthAndConfig()
 
-  // 独立端之间每 3 秒自动同步最新状态（护工端下发提醒/指令，老人端自动收到）
-  pollTimer = window.setInterval(() => {
-    refreshState()
-  }, 3000)
+  // 独立端之间自动同步最新状态（通话/响铃阶段 600ms 极速同步，平时 2.5s）
+  const schedulePoll = () => {
+    const cs = elderState.value?.live_state?.call_status || 'idle'
+    const delay = cs !== 'idle' ? 600 : 2500
+    pollTimer = window.setTimeout(async () => {
+      await refreshState()
+      schedulePoll()
+    }, delay)
+  }
+  schedulePoll()
 })
 
 onUnmounted(() => {
   window.removeEventListener('hashchange', onHashChange)
-  if (pollTimer) window.clearInterval(pollTimer)
+  if (pollTimer) window.clearTimeout(pollTimer)
 })
 </script>
 

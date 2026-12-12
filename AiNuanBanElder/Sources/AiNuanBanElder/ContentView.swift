@@ -631,7 +631,7 @@ struct ContentView: View {
             await loadInitial()
             while !Task.isCancelled {
                 let isRingingOrCalling = (elderState?.live_state.call_status ?? "idle") != "idle"
-                try? await Task.sleep(for: .seconds(elderState == nil || isRingingOrCalling ? 1.2 : 2.5))
+                try? await Task.sleep(for: isRingingOrCalling ? .milliseconds(500) : .seconds(2.5))
                 await refreshState()
             }
         }
