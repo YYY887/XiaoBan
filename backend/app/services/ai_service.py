@@ -63,6 +63,7 @@ async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Opt
                     ],
                     "tools": MUSIC_TOOLS,
                     "tool_choice": "auto",
+                    **({"thinking": {"type": "disabled"}} if "volces.com" in base_url else {}),
                 },
             )
             if resp.status_code == 200:
@@ -119,6 +120,8 @@ async def _call_llm_json(system_prompt: str, user_prompt: str) -> Optional[Dict[
             }
             if "xiaomimimo.com" not in base_url:
                 payload["response_format"] = {"type": "json_object"}
+            if "volces.com" in base_url:
+                payload["thinking"] = {"type": "disabled"}
 
             resp = await client.post(
                 f"{base_url}/chat/completions",
