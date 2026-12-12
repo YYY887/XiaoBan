@@ -125,6 +125,7 @@ struct VoiceWaveformView: View {
 }
 
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var audio = AudioManager()
     @StateObject private var liveCall = LiveCallAudioEngine()
     @StateObject private var doubaoCall = DoubaoRealtimeEngine()
@@ -621,8 +622,13 @@ struct ContentView: View {
             }
             await loadInitial()
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: .seconds(elderState == nil ? 1.0 : 3.0))
                 await refreshState()
+            }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                Task { await refreshState() }
             }
         }
         .sheet(isPresented: $showSettings) {
@@ -768,6 +774,9 @@ struct ContentView: View {
             }
             let state = try await APIClient.shared.fetchElderState(elderId: selectedElderId)
             elderState = state
+            if statusBanner?.hasPrefix("无法连接") == true {
+                statusBanner = nil
+            }
             if state.live_state.call_status == "idle" && liveCall.isConnected {
                 liveCall.stop()
             }
