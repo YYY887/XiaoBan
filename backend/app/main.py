@@ -317,25 +317,38 @@ def get_livekit_token(elder_id: str, role: str, name: str = "", channel: str = "
     return {"url": livekit_url, "token": token, "room": room_name, "identity": identity}
 
 
-@app.get("/rtc/validate")
-async def proxy_livekit_validate(request: Request):
+@app.get("/rtc/{subpath:path}")
+async def proxy_livekit_http(subpath: str, request: Request):
     import httpx
     from fastapi.responses import Response
     qs = request.url.query
-    target = f"http://127.0.0.1:7880/rtc/validate{('?' + qs) if qs else ''}"
+    target = f"http://127.0.0.1:7880/rtc/{subpath}{('?' + qs) if qs else ''}"
+    fwd_headers = {}
+    if auth := request.headers.get("authorization"):
+        fwd_headers["Authorization"] = auth
     async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.get(target)
+        resp = await client.get(target, headers=fwd_headers)
     return Response(content=resp.content, status_code=resp.status_code, media_type=resp.headers.get("content-type", "text/plain"))
 
 
-@app.websocket("/rtc")
-async def proxy_livekit_rtc(websocket: WebSocket):
+async def _relay_livekit_ws(websocket: WebSocket, path: str):
+    import inspect
     import websockets
     await websocket.accept()
     qs = websocket.url.query
-    target = f"ws://127.0.0.1:7880/rtc{('?' + qs) if qs else ''}"
+    target = f"ws://127.0.0.1:7880{path}{('?' + qs) if qs else ''}"
+    fwd_headers = {}
+    if auth := websocket.headers.get("authorization"):
+        fwd_headers["Authorization"] = auth
+    connect_kwargs = {"max_size": None}
+    if fwd_headers:
+        sig = inspect.signature(websockets.connect)
+        if "additional_headers" in sig.parameters:
+            connect_kwargs["additional_headers"] = fwd_headers
+        else:
+            connect_kwargs["extra_headers"] = fwd_headers
     try:
-        async with websockets.connect(target, max_size=None) as lk_ws:
+        async with websockets.connect(target, **connect_kwargs) as lk_ws:
             async def client_to_lk():
                 try:
                     while True:
@@ -371,6 +384,16 @@ async def proxy_livekit_rtc(websocket: WebSocket):
             await websocket.close()
         except Exception:
             pass
+
+
+@app.websocket("/rtc")
+async def proxy_livekit_rtc(websocket: WebSocket):
+    await _relay_livekit_ws(websocket, "/rtc")
+
+
+@app.websocket("/rtc/{subpath:path}")
+async def proxy_livekit_rtc_subpath(websocket: WebSocket, subpath: str):
+    await _relay_livekit_ws(websocket, f"/rtc/{subpath}")
 
 
 # WebRTC 实时语音通话信令转发中心
