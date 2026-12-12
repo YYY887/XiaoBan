@@ -23,7 +23,14 @@ const emit = defineEmits<{
   (e: 'refresh'): void
 }>()
 
-const senderName = ref('外孙小宇（家属）')
+const senderName = ref('外孙小宇')
+const familyElderName = computed(() => {
+  const id = props.state.elder.id
+  if (id === 'elder_zhang') return '外婆'
+  if (id === 'elder_li') return '爷爷'
+  if (id === 'elder_wang') return '奶奶'
+  return props.state.elder.name
+})
 const messageText = ref('')
 const sendingMsg = ref(false)
 
@@ -127,6 +134,18 @@ async function callElderAsFamily() {
   }
 }
 
+async function answerFamilyCall() {
+  stopCustomRingtone()
+  try {
+    await companionApi.answerCall(props.state.elder.id)
+    await rtcCall?.answerCallAsCallee()
+    startTimer()
+    emit('refresh')
+  } catch {
+    MessagePlugin.error('接听失败')
+  }
+}
+
 async function hangupFamilyCall() {
   rtcCall?.hangup()
   await companionApi.hangupCall(props.state.elder.id)
@@ -195,7 +214,7 @@ async function addFamilyReminder() {
       <video v-show="videoOn" ref="localVideoRef" autoplay muted playsinline class="local-pip-video"></video>
 
       <div class="call-top-badge">
-        {{ state.live_state?.call_status === 'ringing_elder_family' ? '正在呼叫老人' : state.live_state?.call_status === 'calling_family' ? '老人来电' : `亲情通话中 ${formattedTime}` }}
+        {{ state.live_state?.call_status === 'ringing_elder_family' ? `正在呼叫${familyElderName}` : state.live_state?.call_status === 'calling_family' ? `${familyElderName}来电` : `亲情通话中 ${formattedTime}` }}
       </div>
 
       <div v-if="!remoteVideoUrl" class="call-center-profile">
@@ -206,24 +225,36 @@ async function addFamilyReminder() {
           style="object-fit: cover;"
         />
         <div v-else class="call-big-avatar">{{ state.elder.avatar_text }}</div>
-        <div class="call-peer-name">{{ state.elder.name }}</div>
-        <div class="call-peer-status">{{ state.live_state?.call_status === 'ringing_elder_family' ? '等待老人接听…' : state.live_state?.call_status === 'calling_family' ? '邀请您亲情通话…' : formattedTime }}</div>
+        <div class="call-peer-name">{{ familyElderName }}</div>
+        <div class="call-peer-status">{{ state.live_state?.call_status === 'ringing_elder_family' ? `等待${familyElderName}接听…` : state.live_state?.call_status === 'calling_family' ? '邀请您亲情通话…' : formattedTime }}</div>
       </div>
       <div v-else></div>
 
       <div class="call-bottom-actions">
-        <button class="call-circle-btn util" :class="{ muted }" @click="() => { muted = !muted; rtcCall?.setMuted(muted) }">
-          <MicrophoneIcon />
-          <span>{{ muted ? '已静音' : '静音' }}</span>
-        </button>
-        <button class="call-circle-btn reject" @click="hangupFamilyCall">
-          <CloseIcon />
-          <span>挂断</span>
-        </button>
-        <button class="call-circle-btn util" :class="{ muted: videoOn }" @click="toggleVideo">
-          <VideoIcon />
-          <span>{{ videoOn ? '关摄像头' : '开摄像头' }}</span>
-        </button>
+        <template v-if="state.live_state?.call_status === 'calling_family'">
+          <button class="call-circle-btn reject" @click="hangupFamilyCall">
+            <CloseIcon />
+            <span>挂断</span>
+          </button>
+          <button class="call-circle-btn accept" @click="answerFamilyCall">
+            <CallIcon />
+            <span>接听</span>
+          </button>
+        </template>
+        <template v-else>
+          <button class="call-circle-btn util" :class="{ muted }" @click="() => { muted = !muted; rtcCall?.setMuted(muted) }">
+            <MicrophoneIcon />
+            <span>{{ muted ? '已静音' : '静音' }}</span>
+          </button>
+          <button class="call-circle-btn reject" @click="hangupFamilyCall">
+            <CloseIcon />
+            <span>挂断</span>
+          </button>
+          <button class="call-circle-btn util" :class="{ muted: videoOn }" @click="toggleVideo">
+            <VideoIcon />
+            <span>{{ videoOn ? '关摄像头' : '开摄像头' }}</span>
+          </button>
+        </template>
       </div>
     </div>
 
@@ -233,13 +264,13 @@ async function addFamilyReminder() {
         <div class="hero-row">
           <div class="f-avatar">{{ state.elder.avatar_text }}</div>
           <div>
-            <div class="f-name">{{ state.elder.name }} · {{ state.elder.age }}岁</div>
+            <div class="f-name">{{ familyElderName }}（{{ state.elder.name }}） · {{ state.elder.age }}岁</div>
             <div class="f-room">{{ state.elder.room }} · {{ state.live_state?.location }}</div>
           </div>
         </div>
         <button class="family-call-btn" @click="callElderAsFamily">
           <CallIcon />
-          <span>在线给{{ state.elder.name }}打音视频电话</span>
+          <span>在线给{{ familyElderName }}打音视频电话</span>
         </button>
       </div>
 
@@ -247,7 +278,7 @@ async function addFamilyReminder() {
       <div class="f-card">
         <div class="f-card-title">
           <HeartIcon style="color: #ff7d00" />
-          <span>给{{ state.elder.name }}说些话（自动语音播报）</span>
+          <span>给{{ familyElderName }}说些话（自动语音播报）</span>
         </div>
         <t-input v-model="senderName" size="small" placeholder="您的称呼（如：外孙小宇）" style="margin-bottom: 8px" />
         <div class="f-input-row">
@@ -512,6 +543,9 @@ async function addFamilyReminder() {
   box-sizing: border-box;
 }
 
+.call-circle-btn.accept :deep(svg) {
+  background: #10b981;
+}
 .call-circle-btn.reject :deep(svg) {
   background: #f53f3f;
 }
