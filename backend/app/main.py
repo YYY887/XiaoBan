@@ -332,6 +332,7 @@ async def proxy_livekit_http(subpath: str, request: Request):
 
 
 async def _relay_livekit_ws(websocket: WebSocket, path: str):
+    import asyncio
     import inspect
     import websockets
     await websocket.accept()
