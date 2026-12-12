@@ -39,8 +39,9 @@ async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Opt
     if not any(h in text for h in music_hints):
         return None
     base_url = settings.AI_BASE_URL.rstrip("/")
+    track = None
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
                 f"{base_url}/chat/completions",
                 headers={
@@ -53,7 +54,7 @@ async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Opt
                     "messages": [
                         {
                             "role": "system",
-                            "content": f"你是AI暖伴小伴。如果用户想给{elder_name}听歌、点歌或播放音乐/戏曲，请调用 search_and_play_music 工具，否则正常简短回复。",
+                            "content": f"你是AI暖伴小伴。如果用户想给{elder_name}听歌、点歌或播放音乐/戏曲（即使没说具体歌名，也要选一首适合长辈的经典老歌或戏曲），请务必调用 search_and_play_music 工具。",
                         },
                         {"role": "user", "content": text},
                     ],
@@ -61,30 +62,39 @@ async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Opt
                     "tool_choice": "auto",
                 },
             )
-            if resp.status_code != 200:
-                return None
-            msg_obj = resp.json()["choices"][0]["message"]
-            tool_calls = msg_obj.get("tool_calls") or []
-            for tc in tool_calls:
-                fn = tc.get("function") or {}
-                if fn.get("name") == "search_and_play_music":
-                    args = json.loads(fn.get("arguments") or "{}")
-                    query = (args.get("query") or "").strip()
-                    if not query:
-                        continue
-                    from app.services.music_service import search_and_resolve_music
-                    track = await search_and_resolve_music(query)
-                    if track:
-                        store.update_music_state(
-                            elder_id,
-                            track["title"],
-                            track["artist"],
-                            track["url"],
-                            track.get("cover"),
-                        )
-                        return track
-    except Exception:
-        return None
+            if resp.status_code == 200:
+                msg_obj = resp.json()["choices"][0]["message"]
+                tool_calls = msg_obj.get("tool_calls") or []
+                for tc in tool_calls:
+                    fn = tc.get("function") or {}
+                    if fn.get("name") == "search_and_play_music":
+                        args = json.loads(fn.get("arguments") or "{}")
+                        query = (args.get("query") or "").strip()
+                        if not query:
+                            continue
+                        from app.services.music_service import search_and_resolve_music
+                        track = await search_and_resolve_music(query)
+                        if track:
+                            break
+    except Exception as e:
+        print(f"[music_tool_call] error: {e}")
+
+    if not track and any(h in text for h in ("放歌", "放一首", "放首", "点歌", "听歌", "来首歌", "播放")):
+        try:
+            from app.services.music_service import search_and_resolve_music
+            track = await search_and_resolve_music("梁祝" if "张" in elder_name else "甜蜜蜜")
+        except Exception as e:
+            print(f"[music_tool_call] fallback error: {e}")
+
+    if track:
+        store.update_music_state(
+            elder_id,
+            track["title"],
+            track["artist"],
+            track["url"],
+            track.get("cover"),
+        )
+        return track
     return None
 
 
