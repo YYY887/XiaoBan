@@ -133,6 +133,7 @@ struct ContentView: View {
     @State private var selectedElderId: String = UserDefaults.standard.string(forKey: "selected_elder_id") ?? "elder_zhang"
     @State private var elderState: ElderStateResponse?
     @State private var isSending = false
+    @State private var currentVoiceTask: Task<Void, Never>?
     @State private var statusBanner: String?
     @State private var serverURL: String = APIClient.shared.baseURL
     @State private var autoPlayVoice: Bool = true
@@ -508,9 +509,15 @@ struct ContentView: View {
                 .gesture(
                     DragGesture(minimumDistance: 0, coordinateSpace: .local)
                         .onChanged { _ in
-                            if !isPressingHold && !isSending {
+                            if !isPressingHold {
                                 isPressingHold = true
                                 pressStartedAt = .now
+                                // 随时打断小伴当前思考请求或语音播报，立即重新录音
+                                currentVoiceTask?.cancel()
+                                currentVoiceTask = nil
+                                isSending = false
+                                audio.stopPlayback()
+                                statusBanner = nil
                                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                 _ = audio.startRecording()
                             }
@@ -526,7 +533,8 @@ struct ContentView: View {
                                 return
                             }
                             if let wav {
-                                Task { await processVoiceWav(wav) }
+                                currentVoiceTask?.cancel()
+                                currentVoiceTask = Task { await processVoiceWav(wav) }
                             }
                         }
                 )
@@ -753,6 +761,11 @@ struct ContentView: View {
 
     private func refreshState() async {
         do {
+            if elders.isEmpty {
+                if let list = try? await APIClient.shared.fetchElders(), !list.isEmpty {
+                    elders = list
+                }
+            }
             let state = try await APIClient.shared.fetchElderState(elderId: selectedElderId)
             elderState = state
             if state.live_state.call_status == "idle" && liveCall.isConnected {
@@ -798,6 +811,7 @@ struct ContentView: View {
         statusBanner = "正在识别您说的话…"
         do {
             let asr = try await APIClient.shared.uploadASR(wavData: wav)
+            guard !Task.isCancelled else { return }
             if asr.ok, !asr.text.isEmpty {
                 statusBanner = "您说：「\(asr.text)」"
                 await sendTextMessage(asr.text)
@@ -806,7 +820,8 @@ struct ContentView: View {
                 isSending = false
             }
         } catch {
-            statusBanner = "语音识别请求失败，请检查内网连接"
+            guard !Task.isCancelled else { return }
+            statusBanner = "语音识别请求失败，请检查网络连接"
             isSending = false
         }
     }
@@ -857,9 +872,11 @@ struct ContentView: View {
         }
         do {
             let res = try await APIClient.shared.sendChat(elderId: selectedElderId, message: text)
+            guard !Task.isCancelled else { return }
             playedIds.insert(res.message.id)
             statusBanner = nil
             await refreshState()
+            guard !Task.isCancelled else { return }
             if res.call_caregiver == true || res.call_family == true {
                 liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
                     Task { await refreshState() }

@@ -204,7 +204,7 @@ final class ElderRingtonePlayer {
     func startRinging() {
         if player?.isPlaying == true { return }
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try? session.setActive(true)
         if let url = Bundle.module.url(forResource: "ringtone", withExtension: "mp3"),
            let p = try? AVAudioPlayer(contentsOf: url) {

@@ -21,6 +21,7 @@ final class LiveCallAudioEngine: NSObject, ObservableObject, AVCaptureVideoDataO
 
     private let videoQueue = DispatchQueue(label: "ai.nuanban.videoCapture")
     nonisolated(unsafe) private var lastFrameSentAt: CFAbsoluteTime = 0
+    nonisolated(unsafe) private var isSendingVideoFrame = false
     private let ciContext = CIContext()
 
     func start(baseURL: String, elderId: String, onRemoteHangup: @escaping @MainActor () -> Void) {
@@ -171,19 +172,29 @@ final class LiveCallAudioEngine: NSObject, ObservableObject, AVCaptureVideoDataO
 
     nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let now = CFAbsoluteTimeGetCurrent()
-        // 限制约 10 FPS，保证局域网流畅不卡顿
-        guard now - lastFrameSentAt >= 0.1 else { return }
+        // 限制约 13 FPS 且带背压丢帧，避免公网积压延迟
+        guard !isSendingVideoFrame, now - lastFrameSentAt >= 0.075 else { return }
         guard let pixelBuf = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let ciImage = CIImage(cvPixelBuffer: pixelBuf)
+        var ciImage = CIImage(cvPixelBuffer: pixelBuf)
+        let w = ciImage.extent.width
+        if w > 320 {
+            let s = 320.0 / w
+            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: s, y: s))
+        }
         guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
         let uiImage = UIImage(cgImage: cgImage)
-        guard let jpeg = uiImage.jpegData(compressionQuality: 0.35) else { return }
+        guard let jpeg = uiImage.jpegData(compressionQuality: 0.28) else { return }
 
         lastFrameSentAt = now
+        isSendingVideoFrame = true
         let b64 = jpeg.base64EncodedString()
         Task { @MainActor in
-            guard self.isVideoEnabled else { return }
-            self.sendJSON(["type": "video_frame", "data": b64])
+            defer { self.isSendingVideoFrame = false }
+            guard self.isVideoEnabled, let task = self.wsTask else { return }
+            if let data = try? JSONSerialization.data(withJSONObject: ["type": "video_frame", "data": b64]),
+               let str = String(data: data, encoding: .utf8) {
+                try? await task.send(.string(str))
+            }
         }
     }
 

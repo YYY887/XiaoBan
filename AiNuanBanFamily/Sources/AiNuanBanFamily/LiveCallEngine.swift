@@ -23,6 +23,7 @@ final class LiveCallEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
 
     private let videoQueue = DispatchQueue(label: "ai.nuanban.fm.video")
     nonisolated(unsafe) private var lastFrameSentAt: CFAbsoluteTime = 0
+    nonisolated(unsafe) private var isSendingVideoFrame = false
     private let ciContext = CIContext()
 
     func start(baseURL: String, elderId: String, onRemoteHangup: @escaping @MainActor () -> Void) {
@@ -32,7 +33,7 @@ final class LiveCallEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
             .replacingOccurrences(of: "https://", with: "wss://")
             .replacingOccurrences(of: "http://", with: "ws://")
         let cleanBase = wsBase.hasSuffix("/") ? String(wsBase.dropLast()) : wsBase
-        guard let url = URL(string: "\(cleanBase)/ws/call/\(elderId)/caregiver") else { return }
+        guard let url = URL(string: "\(cleanBase)/ws/call/\(elderId)/family") else { return }
 
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
@@ -165,18 +166,28 @@ final class LiveCallEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
 
     nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let now = CFAbsoluteTimeGetCurrent()
-        guard now - lastFrameSentAt >= 0.1 else { return }
+        guard !isSendingVideoFrame, now - lastFrameSentAt >= 0.075 else { return }
         guard let pixelBuf = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let ciImage = CIImage(cvPixelBuffer: pixelBuf)
+        var ciImage = CIImage(cvPixelBuffer: pixelBuf)
+        let w = ciImage.extent.width
+        if w > 320 {
+            let s = 320.0 / w
+            ciImage = ciImage.transformed(by: CGAffineTransform(scaleX: s, y: s))
+        }
         guard let cgImage = ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
         let uiImage = UIImage(cgImage: cgImage)
-        guard let jpeg = uiImage.jpegData(compressionQuality: 0.35) else { return }
+        guard let jpeg = uiImage.jpegData(compressionQuality: 0.28) else { return }
 
         lastFrameSentAt = now
+        isSendingVideoFrame = true
         let b64 = jpeg.base64EncodedString()
         Task { @MainActor in
-            guard self.isVideoEnabled else { return }
-            self.sendJSON(["type": "video_frame", "data": b64])
+            defer { self.isSendingVideoFrame = false }
+            guard self.isVideoEnabled, let task = self.wsTask else { return }
+            if let data = try? JSONSerialization.data(withJSONObject: ["type": "video_frame", "data": b64]),
+               let str = String(data: data, encoding: .utf8) {
+                try? await task.send(.string(str))
+            }
         }
     }
 
@@ -259,7 +270,7 @@ final class LiveCallEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
         isMuted = false
 
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try? session.setActive(false, options: .notifyOthersOnDeactivation)
     }
 }
@@ -292,7 +303,7 @@ final class FamilyRingtonePlayer {
     func startRinging() {
         if player?.isPlaying == true { return }
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try? session.setActive(true)
         if let url = Bundle.module.url(forResource: "ringtone", withExtension: "mp3"),
            let p = try? AVAudioPlayer(contentsOf: url) {

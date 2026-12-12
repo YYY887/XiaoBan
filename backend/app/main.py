@@ -281,13 +281,18 @@ async def call_signaling_ws(websocket: WebSocket, elder_id: str, role: str):
     await websocket.accept()
     room = _ws_rooms.setdefault(elder_id, {})
     room[role] = websocket
-    peer_role = "elder" if role == "caregiver" else "caregiver"
     try:
         while True:
             data = await websocket.receive_json()
-            peer = room.get(peer_role)
-            if peer:
-                await peer.send_json(data)
+            if role == "elder":
+                for target_role in ("caregiver", "family"):
+                    peer = room.get(target_role)
+                    if peer:
+                        await peer.send_json(data)
+            else:
+                peer = room.get("elder")
+                if peer:
+                    await peer.send_json(data)
     except WebSocketDisconnect:
         if room.get(role) is websocket:
             room.pop(role, None)

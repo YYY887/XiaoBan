@@ -22,13 +22,42 @@ private func cgPortraitImage(for key: String) -> UIImage? {
     return UIImage(contentsOfFile: url.path)
 }
 
-struct CaregiverChatItem: Identifiable {
+struct CaregiverChatItem: Identifiable, Codable {
     let id: String
     let isCaregiver: Bool
     let content: String
     let actions: [String]
     let ticketId: String?
     let isRisk: Bool
+}
+
+private let cgChatStorageKey = "cg_chat_history_v1"
+
+private func cgDefaultGreeting() -> CaregiverChatItem {
+    CaregiverChatItem(
+        id: "init",
+        isCaregiver: false,
+        content: "小李护理员您好！我是协同总管小伴。点输入框左边 + 号可 @指定老人 或 @全部老人 发布提醒，也可以直接问我“全部老人情况怎么样”。",
+        actions: [],
+        ticketId: nil,
+        isRisk: false
+    )
+}
+
+private func loadSavedCaregiverChat() -> [CaregiverChatItem] {
+    if let data = UserDefaults.standard.data(forKey: cgChatStorageKey),
+       let items = try? JSONDecoder().decode([CaregiverChatItem].self, from: data),
+       !items.isEmpty {
+        return items
+    }
+    return [cgDefaultGreeting()]
+}
+
+private func saveCaregiverChat(_ items: [CaregiverChatItem]) {
+    let trimmed = Array(items.suffix(80))
+    if let data = try? JSONEncoder().encode(trimmed) {
+        UserDefaults.standard.set(data, forKey: cgChatStorageKey)
+    }
 }
 
 struct ContentView: View {
@@ -46,16 +75,7 @@ struct ContentView: View {
     @State private var familyReport: FamilyReportResponse?
     @State private var familySentTip: String?
 
-    @State private var chatHistory: [CaregiverChatItem] = [
-        CaregiverChatItem(
-            id: "init",
-            isCaregiver: false,
-            content: "小李护理员您好！我是协同总管小伴。点输入框左边 + 号可 @指定老人 或 @全部老人 发布提醒，也可以直接问我“全部老人情况怎么样”。",
-            actions: [],
-            ticketId: nil,
-            isRisk: false
-        )
-    ]
+    @State private var chatHistory: [CaregiverChatItem] = loadSavedCaregiverChat()
     @State private var commandText = ""
     @State private var isExecuting = false
     @State private var showMentionPicker = false
@@ -393,6 +413,7 @@ struct ContentView: View {
                         }
                         .padding(16)
                         .onChange(of: chatHistory.count) { _ in
+                            saveCaregiverChat(chatHistory)
                             if let last = chatHistory.last?.id {
                                 withAnimation { proxy.scrollTo(last, anchor: .bottom) }
                             }
