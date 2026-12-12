@@ -46,11 +46,20 @@ struct ChatMessage: Codable, Identifiable, Sendable {
     let timestamp: String
 }
 
+struct MemoryItem: Codable, Sendable {
+    let id: String
+    let category: String
+    let key: String
+    let value: String
+    let status: String
+}
+
 struct ElderStateResponse: Codable, Sendable {
     let elder: ElderProfile
     let live_state: ElderLiveState
     let reminders: [ReminderTask]
     let messages: [ChatMessage]
+    let memories: [MemoryItem]?
 }
 
 struct ChatActionResponse: Codable, Sendable {

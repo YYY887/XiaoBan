@@ -458,7 +458,7 @@ async def elder_vision(
 @app.post("/api/elder/chat")
 async def elder_chat(req: ChatRequest):
     try:
-        result = await process_elder_message(req.elder_id, req.message)
+        result = await process_elder_message(req.elder_id, req.message, local_memories=req.local_memories)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
 

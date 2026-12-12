@@ -35,7 +35,10 @@ async def _try_music_tool_call(elder_id: str, elder_name: str, text: str) -> Opt
     """通过 LLM Function Calling (tools) 判断是否触发落雪音源点歌并推送给老人播放"""
     if not settings.AI_API_KEY:
         return None
-    music_hints = ("听", "放歌", "放一首", "放首", "放个", "点歌", "播放", "唱", "音乐", "越剧", "评书", "戏曲", "换一首", "下一首", "再来一首", "换首歌", "换歌", "来一首", "一首")
+    music_hints = ("放歌", "放一首", "放首", "放个", "点歌", "播放", "唱", "音乐", "越剧", "评书", "戏曲", "换一首", "下一首", "再来一首", "换首歌", "换歌", "来一首", "我想听", "听一首", "听首", "听歌")
+    # 纯偏好声明（如“我最喜欢听的是雨爱”）应先走记忆更新，不直接拦截成点歌
+    if any(p in text for p in ("最喜欢听", "最爱的歌", "喜欢听的是")) and not any(a in text for a in ("放", "播放", "点歌", "换一首", "来一首")):
+        return None
     if not any(h in text for h in music_hints):
         return None
     base_url = settings.AI_BASE_URL.rstrip("/")
@@ -334,7 +337,11 @@ def _fallback_elder_nlu(elder_name: str, memories: list, reminders: list, user_t
     }
 
 
-async def process_elder_message(elder_id: str, user_text: str) -> Dict[str, Any]:
+async def process_elder_message(
+    elder_id: str,
+    user_text: str,
+    local_memories: Optional[List[str]] = None,
+) -> Dict[str, Any]:
     elder = store.get_elder(elder_id)
     if not elder:
         raise ValueError("Elder not found")
@@ -418,12 +425,36 @@ async def process_elder_message(elder_id: str, user_text: str) -> Dict[str, Any]
             "call_caregiver": True,
         }
 
-    # 读取当前生效记忆与待办提醒
+    # 0.8 确定性偏好/记忆更新（如“我最喜欢听的是雨爱”“我不吃辣了”）
+    pref_memory_updated = False
+    music_pref_match = re.search(r"(?:最喜欢听(?:的是)?|喜欢听(?:的是)?|最爱的歌(?:是)?|爱听(?:的是)?)\s*[《\"]?([^，。！？\n《》\"]{1,24})[》\"]?", user_text)
+    if music_pref_match and not any(a in user_text for a in ("帮我放", "放一首", "换一首", "播放一下")):
+        fav_song = music_pref_match.group(1).strip()
+        if fav_song and fav_song not in ("歌", "音乐", "戏", "曲"):
+            store.upsert_memory(
+                elder_id=elder_id,
+                category="preference",
+                key="hobby",
+                new_value=f"最喜欢听《{fav_song}》",
+                source="elder_voice",
+                reason=f"老人明确表达新喜好：{user_text}",
+                is_correction=True,
+            )
+            pref_memory_updated = True
+
+    # 读取当前生效记忆与待办提醒（合并端侧本地记忆，确保对话前先核对）
     active_memories = store.list_memories(elder_id, active_only=True)
     reminders = store.list_reminders(elder_id)
     recent_msgs = store.list_messages(elder_id, limit=8)
 
-    mem_text = "\n".join([f"- [{m.category}|{m.key}] {m.value}" for m in active_memories])
+    mem_lines = [f"- [{m.category}|{m.key}] {m.value}" for m in active_memories]
+    if local_memories:
+        existing_vals = {m.value for m in active_memories}
+        for lm in local_memories:
+            lm_clean = (lm or "").strip()
+            if lm_clean and lm_clean not in existing_vals:
+                mem_lines.append(f"- [local] {lm_clean}")
+    mem_text = "\n".join(mem_lines)
     rem_text = "\n".join([f"- {r.time_str}: {r.title} (状态:{r.status})" for r in reminders])
     hist_text = "\n".join([f"{m.role}: {m.content}" for m in recent_msgs[-6:]])
 
@@ -489,7 +520,7 @@ async def process_elder_message(elder_id: str, user_text: str) -> Dict[str, Any]
             summary=f"【输出护栏拦截】老人提及：{user_text}",
         )
 
-    memory_updated = False
+    memory_updated = pref_memory_updated
     if not output_blocked:
         for op in parsed.get("memory_ops") or []:
             if op.get("key") and op.get("new_value"):

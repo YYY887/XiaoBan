@@ -55,12 +55,15 @@ final class APIClient {
         return try JSONDecoder().decode(ElderStateResponse.self, from: data)
     }
 
-    func sendChat(elderId: String, message: String) async throws -> ChatActionResponse {
+    func sendChat(elderId: String, message: String, localMemories: [String] = []) async throws -> ChatActionResponse {
         let url = try makeURL("/api/elder/chat")
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = ["elder_id": elderId, "message": message, "with_audio": true]
+        var body: [String: Any] = ["elder_id": elderId, "message": message, "with_audio": true]
+        if !localMemories.isEmpty {
+            body["local_memories"] = localMemories
+        }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, _) = try await session.data(for: req)
         return try JSONDecoder().decode(ChatActionResponse.self, from: data)

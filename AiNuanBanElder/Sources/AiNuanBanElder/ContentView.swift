@@ -680,15 +680,29 @@ struct ContentView: View {
                 },
                 onCallCaregiver: {
                     showCallPicker = false
+                    audio.stopPlayback()
+                    audio.pauseMusicForSpeech()
+                    statusBanner = "正在呼叫护理员…"
                     Task {
-                        try? await APIClient.shared.callCaregiver(elderId: selectedElderId)
+                        do {
+                            try await APIClient.shared.callCaregiver(elderId: selectedElderId)
+                        } catch {
+                            try? await APIClient.shared.callCaregiver(elderId: selectedElderId)
+                        }
                         await refreshState()
                     }
                 },
                 onCallFamily: {
                     showCallPicker = false
+                    audio.stopPlayback()
+                    audio.pauseMusicForSpeech()
+                    statusBanner = "正在呼叫外孙小宇…"
                     Task {
-                        try? await APIClient.shared.callFamily(elderId: selectedElderId)
+                        do {
+                            try await APIClient.shared.callFamily(elderId: selectedElderId)
+                        } catch {
+                            try? await APIClient.shared.callFamily(elderId: selectedElderId)
+                        }
                         await refreshState()
                     }
                 }
@@ -805,6 +819,7 @@ struct ContentView: View {
             if let d = try? JSONEncoder().encode(state) {
                 UserDefaults.standard.set(d, forKey: "cached_elder_state_\(selectedElderId)")
             }
+            syncLocalMemories(from: state)
             if statusBanner?.hasPrefix("无法连接") == true {
                 statusBanner = nil
             }
@@ -905,6 +920,33 @@ struct ContentView: View {
         }
     }
 
+    private func loadLocalMemories() -> [String] {
+        UserDefaults.standard.stringArray(forKey: "elder_local_memories_\(selectedElderId)") ?? []
+    }
+
+    private func syncLocalMemories(from state: ElderStateResponse) {
+        let vals = (state.memories ?? []).filter { $0.status == "active" }.map { $0.value }
+        if !vals.isEmpty {
+            UserDefaults.standard.set(vals, forKey: "elder_local_memories_\(selectedElderId)")
+        }
+    }
+
+    private func updateLocalMemoryFromSpeech(_ text: String) {
+        let triggers = ["最喜欢听的是", "最喜欢听", "喜欢听的是", "最爱的歌是", "爱听的是"]
+        for t in triggers {
+            if let range = text.range(of: t) {
+                let raw = String(text[range.upperBound...])
+                    .trimmingCharacters(in: CharacterSet(charactersIn: " ：:《》\"'，。！？"))
+                if !raw.isEmpty && raw.count <= 24 {
+                    var mems = loadLocalMemories().filter { !$0.contains("喜欢听") && !$0.contains("最爱的歌") }
+                    mems.insert("最喜欢听《\(raw)》", at: 0)
+                    UserDefaults.standard.set(mems, forKey: "elder_local_memories_\(selectedElderId)")
+                    return
+                }
+            }
+        }
+    }
+
     private func sendTextMessage(_ text: String) async {
         isSending = true
         currentTurnUserText = text
@@ -917,7 +959,9 @@ struct ContentView: View {
             scheduleElderBubbleFade()
         }
         do {
-            let res = try await APIClient.shared.sendChat(elderId: selectedElderId, message: text)
+            updateLocalMemoryFromSpeech(text)
+            let localMems = loadLocalMemories()
+            let res = try await APIClient.shared.sendChat(elderId: selectedElderId, message: text, localMemories: localMems)
             guard !Task.isCancelled else { return }
             playedIds.insert(res.message.id)
             statusBanner = nil

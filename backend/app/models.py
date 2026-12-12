@@ -77,6 +77,7 @@ class ChatRequest(BaseModel):
     elder_id: str
     message: str
     with_audio: bool = True
+    local_memories: Optional[List[str]] = None
 
 
 class CaregiverCommandRequest(BaseModel):

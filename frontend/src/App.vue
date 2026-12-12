@@ -69,8 +69,12 @@ async function loadElders() {
 }
 
 async function refreshState() {
-  if (!selectedElderId.value) return
-  elderState.value = await companionApi.getElderState(selectedElderId.value)
+  const reqId = selectedElderId.value
+  if (!reqId) return
+  const res = await companionApi.getElderState(reqId)
+  if (selectedElderId.value === reqId) {
+    elderState.value = res
+  }
 }
 
 async function loadHealthAndConfig() {
@@ -266,7 +270,7 @@ onUnmounted(() => {
               v-else-if="routeMode === 'caregiver'"
               :state="elderState"
               @refresh="refreshState"
-              @select-elder="async (id: string) => { selectedElderId = id; await loadElders(); await refreshState() }"
+              @select-elder="async (id: string) => { selectedElderId = id; await refreshState() }"
               @open-report="openFamilyReport"
               @open-config="showConfig = true"
               @reset-demo="handleResetDemo"
