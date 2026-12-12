@@ -294,9 +294,9 @@ async def call_signaling_ws(websocket: WebSocket, elder_id: str, role: str):
 
 
 @app.websocket("/ws/doubao-realtime/{elder_id}")
-async def doubao_realtime_ws(websocket: WebSocket, elder_id: str):
+async def doubao_realtime_ws(websocket: WebSocket, elder_id: str, mode: str = "call"):
     from app.services.doubao_realtime import bridge_doubao_realtime
-    await bridge_doubao_realtime(websocket, elder_id)
+    await bridge_doubao_realtime(websocket, elder_id, mode=mode)
 
 
 @app.post("/api/demo/reset")
@@ -448,17 +448,31 @@ def family_daily_report(elder_id: str):
     memories = store.list_memories(elder_id, active_only=True)
     tickets = store.list_tickets(elder_id)
     messages = store.list_messages(elder_id)
+    live = store.get_live_state(elder_id) or {}
+    vital = store.get_latest_vital(elder_id)
     confirmed_tickets = [t for t in tickets if t.status == "confirmed"]
     pending_risk = [t for t in tickets if t.status == "pending" and t.ticket_type == "high_risk_medical"]
+    elder_quotes = [m.content for m in messages if m.role == "elder"][-5:]
+    location = live.get("location") or elder.room
+    mood_summary = "今日整体情绪平稳温和，与小伴进行了愉快的语音互动。"
+    if elder_quotes:
+        summary = f"{elder.name}今日在{location}状态平稳，共与小伴互动 {len([m for m in messages if m.role == 'elder'])} 次。{mood_summary}"
+    else:
+        summary = f"{elder.name}今日在{location}休息规律，各项生活照护均正常，无异常预警。"
 
     return {
         "elder_name": elder.name,
         "room": elder.room,
-        "mood_summary": "今日整体情绪平稳温和，与小伴进行了愉快的语音互动。",
+        "location": location,
+        "summary": summary,
+        "mood_summary": mood_summary,
+        "elder_quotes": elder_quotes,
         "highlights": [m.value for m in memories[:4]],
-        "care_confirmed": [f"{t.summary}（已由 {t.confirmed_by} 确认处理）" for t in confirmed_tickets],
+        "care_confirmed": [f"{t.summary}（已由 {t.confirmed_by} 确认处理）" for t in confirmed_tickets[:5]],
         "pending_notice": f"当前有 {len(pending_risk)} 条健康提醒等待护理员当面核实，确认后将同步给您。" if pending_risk else "今日各项生活照护均正常，无未确认异常。",
         "interaction_count": len([m for m in messages if m.role == "elder"]),
+        "med_status": "已服药" if any("吃药" in t.summary and t.status == "confirmed" for t in tickets) else "按计划照护中",
+        "vital": vital,
     }
 
 

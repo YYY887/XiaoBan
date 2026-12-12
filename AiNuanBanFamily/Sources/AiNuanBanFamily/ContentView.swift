@@ -346,19 +346,25 @@ struct FamilyCallOverlay: View {
                 .padding(.bottom, 50)
             }
         }
+        .onDisappear {
+            FamilyRingtonePlayer.shared.stopRinging()
+        }
         .task(id: "\(isIncoming)-\(isRingingOut)") {
             if isIncoming {
+                FamilyRingtonePlayer.shared.startRinging()
                 while !Task.isCancelled {
-                    AudioServicesPlaySystemSound(1005)
                     AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
                     try? await Task.sleep(for: .seconds(2.0))
                 }
+                FamilyRingtonePlayer.shared.stopRinging()
             } else if isRingingOut {
+                FamilyRingtonePlayer.shared.startRinging()
                 while !Task.isCancelled {
-                    AudioServicesPlaySystemSound(1057)
                     try? await Task.sleep(for: .seconds(2.2))
                 }
+                FamilyRingtonePlayer.shared.stopRinging()
             } else {
+                FamilyRingtonePlayer.shared.stopRinging()
                 callSeconds = 0
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(1.0))

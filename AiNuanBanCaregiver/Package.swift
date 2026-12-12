@@ -18,6 +18,9 @@ let package = Package(
             name: "AiNuanBanCaregiver",
             resources: [
                 .process("Resources")
+            ],
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "SwiftUI"])
             ]
         ),
     ]

@@ -336,10 +336,11 @@ final class RingtonePlayer {
     func startRinging() {
         if player?.isPlaying == true { return }
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        try? session.setCategory(.playback, mode: .default, options: [])
         try? session.setActive(true)
         if let url = Bundle.module.url(forResource: "ringtone", withExtension: "mp3"),
            let p = try? AVAudioPlayer(contentsOf: url) {
+            p.volume = 1.0
             p.numberOfLoops = -1
             p.prepareToPlay()
             p.play()

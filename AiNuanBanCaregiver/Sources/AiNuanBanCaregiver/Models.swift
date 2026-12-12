@@ -125,7 +125,15 @@ struct CaregiverCommandResponse: Codable, Sendable {
 
 struct FamilyReportResponse: Codable, Sendable {
     let elder_name: String
-    let location: String
-    let summary: String
-    let elder_quotes: [String]
+    let room: String?
+    let location: String?
+    let summary: String?
+    let mood_summary: String?
+    let elder_quotes: [String]?
+    let highlights: [String]?
+    let care_confirmed: [String]?
+    let pending_notice: String?
+    let interaction_count: Int?
+    let med_status: String?
+    let vital: VitalReading?
 }

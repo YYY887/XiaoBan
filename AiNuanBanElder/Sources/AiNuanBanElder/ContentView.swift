@@ -353,7 +353,7 @@ struct ContentView: View {
                             Spacer()
                         }
                         .padding(.vertical, 6)
-                    } else if doubaoCall.isActive {
+                    } else if doubaoCall.isActive && !doubaoCall.isPTTMode {
                         HStack(spacing: 6) {
                             Circle().fill(Color.green).frame(width: 8, height: 8)
                             Text(doubaoCall.statusText)
@@ -371,6 +371,12 @@ struct ContentView: View {
                             .font(.system(size: fontSize, weight: .regular))
                             .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if doubaoCall.isPTTMode && !doubaoCall.liveAgentText.isEmpty {
+                        Text(doubaoCall.liveAgentText)
+                            .font(.system(size: fontSize, weight: .regular))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .lineSpacing(4)
                     } else if let msg = latestAgentMsg {
                         HStack {
                             let label = intentLabel(msg.intent)
@@ -1162,11 +1168,11 @@ struct IncomingCallOverlay: View {
                 }
                 ElderRingtonePlayer.shared.stopRinging()
             } else if isOutgoing {
-                ElderRingtonePlayer.shared.stopRinging()
+                ElderRingtonePlayer.shared.startRinging()
                 while !Task.isCancelled {
-                    AudioServicesPlaySystemSound(1057)
                     try? await Task.sleep(for: .seconds(2.2))
                 }
+                ElderRingtonePlayer.shared.stopRinging()
             } else {
                 ElderRingtonePlayer.shared.stopRinging()
                 callSeconds = 0

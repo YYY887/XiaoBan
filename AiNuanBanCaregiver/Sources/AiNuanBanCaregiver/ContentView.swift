@@ -1402,44 +1402,141 @@ struct ContentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let rep = familyReport {
-                        VStack(alignment: .leading, spacing: 12) {
+                        // 1. 顶部暖心英雄卡片（老人状态 + 定位 + 互动次数 + 服药状态）
+                        VStack(alignment: .leading, spacing: 14) {
                             HStack(spacing: 12) {
-                                if let eImg = cgPortraitImage(for: elderState?.elder.id ?? selectedElderId) {
-                                    Image(uiImage: eImg)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 48, height: 48)
-                                        .clipShape(Circle())
+                                ZStack(alignment: .bottomTrailing) {
+                                    if let eImg = cgPortraitImage(for: elderState?.elder.id ?? selectedElderId) {
+                                        Image(uiImage: eImg)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 56, height: 56)
+                                            .clipShape(Circle())
+                                            .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 2))
+                                    }
+                                    Circle()
+                                        .fill(Color.green)
+                                        .frame(width: 14, height: 14)
+                                        .overlay(Circle().stroke(.white, lineWidth: 2))
                                 }
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("\(rep.elder_name) 今日关怀日报")
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("\(rep.elder_name) · 今日关怀日报")
                                         .font(.system(size: 18, weight: .bold))
-                                    Label(rep.location, systemImage: "location.fill")
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(.white)
+                                    Label(rep.location ?? rep.room ?? elderState?.live_state.location ?? "房间内", systemImage: "location.fill")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.9))
                                 }
                                 Spacer()
                             }
 
-                            Text(rep.summary)
+                            HStack(spacing: 8) {
+                                Label("互动 \(rep.interaction_count ?? 0) 次", systemImage: "bubble.left.and.bubble.right.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(.white.opacity(0.2))
+                                    .foregroundStyle(.white)
+                                    .clipShape(Capsule())
+
+                                Label(rep.med_status ?? "按计划照护中", systemImage: "pills.fill")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(.white.opacity(0.2))
+                                    .foregroundStyle(.white)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        .padding(18)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(red: 0.96, green: 0.45, blue: 0.34), Color(red: 0.92, green: 0.32, blue: 0.44)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        )
+                        .shadow(color: Color.orange.opacity(0.22), radius: 12, y: 6)
+
+                        // 2. 实时体征状态 2x2 卡片
+                        if let v = rep.vital ?? elderState?.latest_vital {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label("长辈实时健康体征", systemImage: "heart.text.square.fill")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(.primary)
+
+                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                                    familyVitalTile(title: "血压", value: "\(v.systolic_bp)/\(v.diastolic_bp)", unit: "mmHg", color: .red)
+                                    familyVitalTile(title: "心率", value: "\(v.heart_rate)", unit: "bpm", color: .pink)
+                                    familyVitalTile(title: "血糖", value: String(format: "%.1f", v.blood_sugar), unit: "mmol/L", color: .orange)
+                                    familyVitalTile(title: "血脂", value: String(format: "%.1f", v.blood_lipid), unit: "mmol/L", color: .blue)
+                                }
+                            }
+                            .padding(16)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
+                        }
+
+                        // 3. AI 每日总结卡片
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label("AI 今日照护总结", systemImage: "sparkles")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundStyle(.orange)
+
+                            Text(rep.summary ?? rep.mood_summary ?? "今日长辈状态平稳，各项生活照护正常。")
                                 .font(.system(size: 15))
                                 .lineSpacing(5)
                                 .foregroundStyle(.primary)
                                 .padding(14)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(familyBg, in: RoundedRectangle(cornerRadius: 14))
+
+                            if let notice = rep.pending_notice, !notice.isEmpty {
+                                Label(notice, systemImage: "checkmark.shield.fill")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(.green)
+                            }
                         }
                         .padding(16)
                         .background(Color.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
 
-                        if !rep.elder_quotes.isEmpty {
+                        // 4. 护理员已协助处理事项
+                        if let confirmed = rep.care_confirmed, !confirmed.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label("护工今日已确认照护", systemImage: "checkmark.circle.fill")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundStyle(.green)
+
+                                ForEach(confirmed, id: \.self) { item in
+                                    HStack(alignment: .top, spacing: 8) {
+                                        Image(systemName: "checkmark.circle")
+                                            .font(.system(size: 13))
+                                            .foregroundStyle(.green)
+                                            .padding(.top, 2)
+                                        Text(item)
+                                            .font(.system(size: 13.5))
+                                            .foregroundStyle(.primary)
+                                        Spacer()
+                                    }
+                                    .padding(10)
+                                    .background(Color.green.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                                }
+                            }
+                            .padding(16)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .shadow(color: .black.opacity(0.04), radius: 8, y: 2)
+                        }
+
+                        // 5. 长辈今日原话摘录
+                        if let quotes = rep.elder_quotes, !quotes.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 Label("长辈今日原话摘录", systemImage: "quote.opening")
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(.primary)
 
-                                ForEach(rep.elder_quotes, id: \.self) { q in
+                                ForEach(quotes, id: \.self) { q in
                                     HStack(spacing: 10) {
                                         RoundedRectangle(cornerRadius: 2)
                                             .fill(Color.orange)
@@ -1456,9 +1553,16 @@ struct ContentView: View {
                             }
                         }
                     } else {
-                        ProgressView("正在生成今日关怀日报…")
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 50)
+                        VStack(spacing: 12) {
+                            ProgressView("正在生成今日关怀日报…")
+                            Button("点击重新加载") {
+                                Task { familyReport = try? await APIClient.shared.fetchFamilyReport(elderId: selectedElderId) }
+                            }
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.orange)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 50)
                     }
                 }
                 .padding(16)
@@ -1479,6 +1583,25 @@ struct ContentView: View {
                 familyReport = try? await APIClient.shared.fetchFamilyReport(elderId: selectedElderId)
             }
         }
+    }
+
+    private func familyVitalTile(title: String, value: String, unit: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .foregroundStyle(color)
+                Text(unit)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(color.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func toggleVoiceInput() {
@@ -1784,11 +1907,11 @@ struct CaregiverCallOverlay: View {
                 }
                 RingtonePlayer.shared.stopRinging()
             } else if isRingingOut {
-                RingtonePlayer.shared.stopRinging()
+                RingtonePlayer.shared.startRinging()
                 while !Task.isCancelled {
-                    AudioServicesPlaySystemSound(1057)
                     try? await Task.sleep(for: .seconds(2.2))
                 }
+                RingtonePlayer.shared.stopRinging()
             } else {
                 RingtonePlayer.shared.stopRinging()
                 callSeconds = 0

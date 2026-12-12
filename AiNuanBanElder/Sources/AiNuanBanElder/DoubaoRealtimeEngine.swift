@@ -6,6 +6,11 @@ import Foundation
 final class DoubaoRealtimeEngine: ObservableObject {
     @Published var isActive = false
     @Published var isMuted = false
+    @Published var isPTTMode = false
+    @Published var isRecordingPTT = false
+    @Published var isThinkingPTT = false
+    @Published var isSpeakingPTT = false
+    @Published var pttMicLevel: Double = 0.0
     @Published var statusText = "未连接"
     @Published var liveUserText = ""
     @Published var liveAgentText = ""
@@ -15,6 +20,15 @@ final class DoubaoRealtimeEngine: ObservableObject {
     private var playerNode: AVAudioPlayerNode?
     private var playFormat: AVAudioFormat?
     private var receiveTask: Task<Void, Never>?
+    private var pttStopTimer: Task<Void, Never>?
+
+    struct PTTCommand {
+        let callCaregiver: Bool
+        let callFamily: Bool
+        let openCamera: Bool
+        let musicURL: String?
+        let musicTitle: String?
+    }
 
     func start(baseURL: String, elderId: String, onTurnDone: @escaping @MainActor (String, String) -> Void) {
         stop()
@@ -26,6 +40,7 @@ final class DoubaoRealtimeEngine: ObservableObject {
 
         guard let url = URL(string: "\(wsBase)/ws/doubao-realtime/\(elderId)") else { return }
 
+        isPTTMode = false
         isActive = true
         statusText = "正在接通豆包实时语音…"
         liveUserText = ""
@@ -36,11 +51,69 @@ final class DoubaoRealtimeEngine: ObservableObject {
         task.resume()
 
         setupAudio()
-        receiveLoop(onTurnDone: onTurnDone)
+        receiveLoop(onAsrUpdate: nil, onAiUpdate: nil, onCommand: nil, onTurnDone: onTurnDone)
+    }
+
+    func startPTT(
+        baseURL: String,
+        elderId: String,
+        onAsrUpdate: @escaping @MainActor (String) -> Void,
+        onAiUpdate: @escaping @MainActor (String) -> Void,
+        onCommand: @escaping @MainActor (PTTCommand) -> Void,
+        onTurnDone: @escaping @MainActor (String, String) -> Void
+    ) {
+        stop()
+
+        let wsBase = baseURL
+            .replacingOccurrences(of: "https://", with: "wss://")
+            .replacingOccurrences(of: "http://", with: "ws://")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+
+        guard let url = URL(string: "\(wsBase)/ws/doubao-realtime/\(elderId)?mode=ptt") else { return }
+
+        isPTTMode = true
+        isRecordingPTT = true
+        isThinkingPTT = false
+        isSpeakingPTT = false
+        pttMicLevel = 0.1
+        isActive = true
+        statusText = "正在聆听…"
+        liveUserText = ""
+        liveAgentText = ""
+
+        let task = URLSession.shared.webSocketTask(with: url)
+        wsTask = task
+        task.resume()
+
+        setupAudio()
+        receiveLoop(onAsrUpdate: onAsrUpdate, onAiUpdate: onAiUpdate, onCommand: onCommand, onTurnDone: onTurnDone)
+    }
+
+    func finishPTT() {
+        guard isPTTMode, isRecordingPTT else { return }
+        isRecordingPTT = false
+        isThinkingPTT = true
+        pttMicLevel = 0
+        statusText = "小伴正在回应…"
+        sendJSON(["type": "end_turn"])
+        // 安全兜底：如果 18 秒后仍未结束则自动释放
+        pttStopTimer?.cancel()
+        pttStopTimer = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(18))
+            guard let self, self.isPTTMode else { return }
+            self.stop()
+        }
     }
 
     func stop() {
+        pttStopTimer?.cancel()
+        pttStopTimer = nil
         isActive = false
+        isPTTMode = false
+        isRecordingPTT = false
+        isThinkingPTT = false
+        isSpeakingPTT = false
+        pttMicLevel = 0
         statusText = "未连接"
         receiveTask?.cancel()
         receiveTask = nil
@@ -104,11 +177,21 @@ final class DoubaoRealtimeEngine: ObservableObject {
                 return buffer
             }
             guard err == nil, outBuf.frameLength > 0, let ptr = outBuf.int16ChannelData?[0] else { return }
-            let byteCount = Int(outBuf.frameLength) * 2
+            let count = Int(outBuf.frameLength)
+            var sumSq: Double = 0
+            for i in 0..<count {
+                let s = Double(ptr[i]) / 32768.0
+                sumSq += s * s
+            }
+            let rms = sqrt(sumSq / max(1.0, Double(count)))
+            let normLevel = min(1.0, max(0.05, rms * 5.5))
+            let byteCount = count * 2
             let pcmData = Data(bytes: ptr, count: byteCount)
             let b64 = pcmData.base64EncodedString()
             Task { @MainActor [weak self] in
                 guard let self, self.isActive, !self.isMuted else { return }
+                if self.isPTTMode && !self.isRecordingPTT { return }
+                self.pttMicLevel = normLevel
                 self.sendJSON(["type": "audio_chunk", "data": b64])
             }
         }
@@ -124,7 +207,12 @@ final class DoubaoRealtimeEngine: ObservableObject {
         }
     }
 
-    private func receiveLoop(onTurnDone: @escaping @MainActor (String, String) -> Void) {
+    private func receiveLoop(
+        onAsrUpdate: (@MainActor (String) -> Void)?,
+        onAiUpdate: (@MainActor (String) -> Void)?,
+        onCommand: (@MainActor (PTTCommand) -> Void)?,
+        onTurnDone: @escaping @MainActor (String, String) -> Void
+    ) {
         receiveTask = Task { [weak self] in
             while let self, let task = self.wsTask, !Task.isCancelled {
                 do {
@@ -134,19 +222,44 @@ final class DoubaoRealtimeEngine: ObservableObject {
                        let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                        let type = obj["type"] as? String {
                         if type == "ready" {
-                            self.statusText = "豆包实时语音通话中（甜美桃子音色）"
+                            if !self.isPTTMode {
+                                self.statusText = "豆包实时语音通话中（甜美桃子音色）"
+                            }
                         } else if type == "audio_chunk", let b64 = obj["data"] as? String {
+                            self.isThinkingPTT = false
+                            self.isSpeakingPTT = true
                             self.playPcm24k(base64: b64)
                         } else if type == "interrupt" {
                             self.playerNode?.stop()
                             self.playerNode?.play()
                         } else if type == "asr_text", let t = obj["text"] as? String {
                             self.liveUserText = t
+                            onAsrUpdate?(t)
                         } else if type == "ai_text", let t = obj["text"] as? String {
+                            self.isThinkingPTT = false
                             self.liveAgentText = t
+                            onAiUpdate?(t)
+                        } else if type == "command" {
+                            let cmd = PTTCommand(
+                                callCaregiver: (obj["call_caregiver"] as? Bool) ?? false,
+                                callFamily: (obj["call_family"] as? Bool) ?? false,
+                                openCamera: (obj["open_camera"] as? Bool) ?? false,
+                                musicURL: obj["music_url"] as? String,
+                                musicTitle: obj["music_title"] as? String
+                            )
+                            onCommand?(cmd)
                         } else if type == "ai_done", let t = obj["text"] as? String {
                             self.liveAgentText = t
+                            self.isThinkingPTT = false
                             onTurnDone(self.liveUserText, t)
+                            if self.isPTTMode {
+                                // 留出尾部音频播放缓冲后自动收尾复位
+                                Task { @MainActor [weak self] in
+                                    try? await Task.sleep(for: .seconds(1.8))
+                                    guard let self, self.isPTTMode, !self.isRecordingPTT else { return }
+                                    self.stop()
+                                }
+                            }
                         } else if type == "error", let msg = obj["message"] as? String {
                             self.statusText = "连接异常：\(msg)"
                         }

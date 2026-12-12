@@ -1,3 +1,4 @@
+import AudioToolbox
 @preconcurrency import AVFoundation
 import Combine
 import CoreImage
@@ -280,5 +281,33 @@ struct LocalCameraPreview: UIViewRepresentable {
     final class PreviewUIView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+    }
+}
+
+@MainActor
+final class FamilyRingtonePlayer {
+    static let shared = FamilyRingtonePlayer()
+    private var player: AVAudioPlayer?
+
+    func startRinging() {
+        if player?.isPlaying == true { return }
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(true)
+        if let url = Bundle.module.url(forResource: "ringtone", withExtension: "mp3"),
+           let p = try? AVAudioPlayer(contentsOf: url) {
+            p.volume = 1.0
+            p.numberOfLoops = -1
+            p.prepareToPlay()
+            p.play()
+            player = p
+        } else {
+            AudioServicesPlaySystemSound(1005)
+        }
+    }
+
+    func stopRinging() {
+        player?.stop()
+        player = nil
     }
 }

@@ -68,8 +68,30 @@ def parse_frame(data: bytes):
     return msg_type, event, sid, ser, payload
 
 
-async def bridge_doubao_realtime(client_ws: WebSocket, elder_id: str) -> None:
+async def _dispatch_ptt_commands(elder_id: str, text: str, client_ws: WebSocket) -> None:
+    """旁路执行意图路由（打电话/看东西/放音乐/医疗红线/记忆更新），不阻塞实时语音开口速度"""
+    try:
+        from app.services.ai_service import process_elder_message
+
+        res = await process_elder_message(elder_id, text)
+        state = store.get_live_state(elder_id)
+        payload = {
+            "type": "command",
+            "call_caregiver": bool(res.get("call_caregiver")),
+            "call_family": bool(res.get("call_family")),
+            "open_camera": bool(res.get("open_camera")),
+            "music_url": state.get("music_url") if state else None,
+            "music_title": state.get("music_title") if state else None,
+        }
+        if any([payload["call_caregiver"], payload["call_family"], payload["open_camera"], payload["music_url"]]):
+            await client_ws.send_json(payload)
+    except Exception:
+        pass
+
+
+async def bridge_doubao_realtime(client_ws: WebSocket, elder_id: str, mode: str = "call") -> None:
     await client_ws.accept()
+    is_ptt = mode == "ptt"
     elder = store.get_elder(elder_id)
     if not elder:
         await client_ws.send_json({"type": "error", "message": "Elder not found"})
@@ -112,7 +134,7 @@ async def bridge_doubao_realtime(client_ws: WebSocket, elder_id: str) -> None:
 
             # 2. StartSession (event=100)
             sess_cfg = {
-                "asr": {"extra": {"end_smooth_window_ms": 1500}},
+                "asr": {"extra": {"end_smooth_window_ms": 600 if is_ptt else 1500}},
                 "tts": {
                     "speaker": settings.DOUBAO_REALTIME_SPEAKER or "multi_female_tianmeitaozi_v3_uranus_bigtts",
                     "audio_config": {"channel": 1, "format": "pcm_s16le", "sample_rate": 24000},
@@ -130,11 +152,12 @@ async def bridge_doubao_realtime(client_ws: WebSocket, elder_id: str) -> None:
 
             await client_ws.send_json({"type": "ready", "speaker": settings.DOUBAO_REALTIME_SPEAKER})
 
-            # 3. SayHello (event=300)
-            hello = f"{elder.name}，我是小伴，现在就像打电话一样，您想聊什么直接说就行呀！"
-            await doubao_ws.send(
-                pack_frame(0b0001, 0b0100, 0b0001, 0b0001, 300, session_id, json.dumps({"content": hello}).encode("utf-8"))
-            )
+            # 3. SayHello (event=300) — only in full-duplex phone call mode, skip in PTT
+            if not is_ptt:
+                hello = f"{elder.name}，我是小伴，现在就像打电话一样，您想聊什么直接说就行呀！"
+                await doubao_ws.send(
+                    pack_frame(0b0001, 0b0100, 0b0001, 0b0001, 300, session_id, json.dumps({"content": hello}).encode("utf-8"))
+                )
 
             async def forward_client_to_doubao():
                 try:
@@ -146,6 +169,14 @@ async def bridge_doubao_realtime(client_ws: WebSocket, elder_id: str) -> None:
                             await doubao_ws.send(
                                 pack_frame(0b0010, 0b0100, 0b0000, 0b0001, 200, session_id, pcm)
                             )
+                        elif mtype == "end_turn":
+                            # 发送 700ms 静音帧触发豆包 VAD 立即收尾并开口回复
+                            silence_chunk = b"\x00" * 3200
+                            for _ in range(7):
+                                await doubao_ws.send(
+                                    pack_frame(0b0010, 0b0100, 0b0000, 0b0001, 200, session_id, silence_chunk)
+                                )
+                                await asyncio.sleep(0.02)
                         elif mtype == "stop":
                             break
                 except WebSocketDisconnect:
@@ -176,7 +207,10 @@ async def bridge_doubao_realtime(client_ws: WebSocket, elder_id: str) -> None:
                                         last_asr = text
                                         await client_ws.send_json({"type": "asr_text", "text": text, "is_final": not is_interim})
                                         if not is_interim:
-                                            store.add_message(elder_id, "elder", text)
+                                            if not is_ptt:
+                                                store.add_message(elder_id, "elder", text)
+                                            else:
+                                                asyncio.create_task(_dispatch_ptt_commands(elder_id, text, client_ws))
                             elif ev == 550:
                                 chunk = obj.get("content", "")
                                 if chunk:
