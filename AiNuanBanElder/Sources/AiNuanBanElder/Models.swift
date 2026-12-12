@@ -19,6 +19,7 @@ struct ElderLiveState: Codable, Sendable {
     let music_title: String?
     let music_artist: String?
     let music_url: String?
+    let music_cover: String?
     let music_updated_at: String?
 }
 

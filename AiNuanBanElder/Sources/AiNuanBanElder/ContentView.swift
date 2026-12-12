@@ -309,6 +309,7 @@ struct ContentView: View {
                         MusicPlayerCard(
                             title: mTitle,
                             artist: elderState?.live_state.music_artist ?? "落雪音源",
+                            coverURL: elderState?.live_state.music_cover,
                             isPaused: audio.isMusicPaused,
                             currentTime: audio.musicCurrentTime,
                             duration: audio.musicDuration,
@@ -1566,6 +1567,7 @@ struct HistorySheet: View {
 struct MusicPlayerCard: View {
     let title: String
     let artist: String
+    let coverURL: String?
     let isPaused: Bool
     let currentTime: Double
     let duration: Double
@@ -1582,11 +1584,24 @@ struct MusicPlayerCard: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: "music.note")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(LinearGradient(colors: [.blue, .cyan], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10))
+                Group {
+                    if let cStr = coverURL, let cURL = URL(string: cStr) {
+                        AsyncImage(url: cURL) { phase in
+                            if let img = phase.image {
+                                img.resizable().scaledToFill()
+                            } else {
+                                LinearGradient(colors: [.blue, .cyan], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                    .overlay(Image(systemName: "music.note").font(.system(size: 16, weight: .bold)).foregroundStyle(.white))
+                            }
+                        }
+                    } else {
+                        LinearGradient(colors: [.blue, .cyan], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .overlay(Image(systemName: "music.note").font(.system(size: 16, weight: .bold)).foregroundStyle(.white))
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("《\(title)》")
