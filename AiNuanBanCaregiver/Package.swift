@@ -26,7 +26,7 @@ let package = Package(
                 .process("Resources")
             ],
             linkerSettings: [
-                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "SwiftUI"])
+                .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "SwiftUI", "-Xlinker", "-ObjC"])
             ]
         ),
     ]

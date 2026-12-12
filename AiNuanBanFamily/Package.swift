@@ -24,6 +24,9 @@ let package = Package(
             ],
             resources: [
                 .process("Resources")
+            ],
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "-ObjC"])
             ]
         ),
     ]
