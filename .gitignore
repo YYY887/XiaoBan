@@ -1,0 +1,31 @@
+# Dependencies & Build Artifacts
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.build/
+.xtool-tmp/
+**/xtool/
+*.app/
+*.ipa
+dist/
+
+# Secrets & Runtime Data
+backend/.env
+backend/data/*.mp3
+backend/data/*.wav
+backend/data/*.pcm
+backend/data/*.m4a
+backend/data/*.ogg
+backend/data/audio_cache/
+backend/data/music_cache/
+*.db
+*.db-wal
+*.db-shm
+
+# Packaged IPAs
+ipa/
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,0 +1,4 @@
+version: 1
+bundleID: com.ainuanban.caregiver
+infoPath: Info.plist
+iconPath: Sources/AiNuanBanCaregiver/Resources/AppIcon1024x1024.png

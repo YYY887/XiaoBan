@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDisplayName</key>
+    <string>AI暖伴</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>AI暖伴需要使用麦克风，方便您与小伴进行语音聊天</string>
+    <key>NSCameraUsageDescription</key>
+    <string>AI暖伴需要使用摄像头，方便您拍照识图以及与护理员进行视频通话</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>AI暖伴需要访问相册，方便您选择照片让小伴为您识图讲解</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>AI暖伴用于向护理员同步您的当前位置</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+    </dict>
+</dict>
+</plist>

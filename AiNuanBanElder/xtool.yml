@@ -1,0 +1,4 @@
+version: 1
+bundleID: com.ainuanban.elder
+infoPath: Info.plist
+iconPath: Sources/AiNuanBanElder/Resources/AppIcon1024x1024.png
