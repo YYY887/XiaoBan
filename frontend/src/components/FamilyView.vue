@@ -262,10 +262,25 @@ async function addFamilyReminder() {
       <!-- 顶部亲情卡片 & 在线呼叫 -->
       <div class="family-hero">
         <div class="hero-row">
-          <div class="f-avatar">{{ state.elder.avatar_text }}</div>
-          <div>
-            <div class="f-name">{{ familyElderName }}（{{ state.elder.name }}） · {{ state.elder.age }}岁</div>
-            <div class="f-room">{{ state.elder.room }} · {{ state.live_state?.location }}</div>
+          <div class="f-avatar-wrap">
+            <img
+              v-if="getPortraitUrl(state.elder.id)"
+              :src="getPortraitUrl(state.elder.id)!"
+              class="f-avatar-img"
+              alt="长辈头像"
+            />
+            <div v-else class="f-avatar">{{ state.elder.avatar_text }}</div>
+            <span class="f-online-dot"></span>
+          </div>
+          <div class="hero-info">
+            <div class="hero-name-row">
+              <span class="f-name">{{ familyElderName }}（{{ state.elder.name }}）</span>
+              <span class="f-age-pill">{{ state.elder.age }}岁</span>
+            </div>
+            <div class="f-room">
+              <span class="f-status-tag">● 状态良好</span>
+              <span>{{ state.elder.room }}</span>
+            </div>
           </div>
         </div>
         <button class="family-call-btn" @click="callElderAsFamily">
@@ -276,18 +291,24 @@ async function addFamilyReminder() {
 
       <!-- 给老人说些话 -->
       <div class="f-card">
-        <div class="f-card-title">
-          <HeartIcon style="color: #ff7d00" />
-          <span>给{{ familyElderName }}说些话（自动语音播报）</span>
+        <div class="f-card-header">
+          <div class="f-card-title">
+            <span class="f-icon-badge orange"><HeartIcon /></span>
+            <span>给{{ familyElderName }}说些话</span>
+          </div>
+          <span class="f-card-sub">自动语音播报</span>
         </div>
-        <t-input v-model="senderName" size="small" placeholder="您的称呼（如：外孙小宇）" style="margin-bottom: 8px" />
+        <div class="f-sender-bar">
+          <span class="f-sender-label">我的称呼</span>
+          <t-input v-model="senderName" size="small" borderless placeholder="外孙小宇" class="f-sender-input" />
+        </div>
         <div class="f-input-row">
           <t-input
             v-model="messageText"
-            placeholder="例如：外婆，这周末我来看您，天凉记得添衣服"
+            placeholder="例如：外婆，这周末我来看您，天凉记得添衣"
             @enter="sendFamilyMessage"
           />
-          <t-button theme="primary" :loading="sendingMsg" @click="sendFamilyMessage">
+          <t-button theme="primary" :loading="sendingMsg" class="f-send-btn" @click="sendFamilyMessage">
             <template #icon><SendIcon /></template>
             发送
           </t-button>
@@ -296,14 +317,17 @@ async function addFamilyReminder() {
 
       <!-- 为老人设置提醒 -->
       <div class="f-card">
-        <div class="f-card-title">
-          <NotificationIcon style="color: #3370ff" />
-          <span>为{{ state.elder.name }}设置生活提醒</span>
+        <div class="f-card-header">
+          <div class="f-card-title">
+            <span class="f-icon-badge blue"><NotificationIcon /></span>
+            <span>为{{ familyElderName }}设置生活提醒</span>
+          </div>
+          <span class="f-card-sub">到点自动提醒</span>
         </div>
         <div class="f-rem-row">
-          <t-input v-model="remTime" style="width: 96px" placeholder="16:00" />
+          <t-input v-model="remTime" style="width: 84px; flex-shrink: 0" placeholder="16:00" />
           <t-input v-model="remTitle" placeholder="例如：下午晒晒太阳、喝红枣茶" @enter="addFamilyReminder" />
-          <t-button theme="warning" :loading="addingRem" @click="addFamilyReminder">
+          <t-button theme="warning" :loading="addingRem" class="f-add-btn" @click="addFamilyReminder">
             <template #icon><AddIcon /></template>
             添加
           </t-button>
@@ -312,14 +336,23 @@ async function addFamilyReminder() {
 
       <!-- 今日脱敏关怀日报 -->
       <div v-if="report" class="f-card">
-        <div class="f-card-title">今日关怀日报（脱敏）</div>
+        <div class="f-card-header">
+          <div class="f-card-title">
+            <span class="f-icon-badge green">✨</span>
+            <span>今日关怀日报</span>
+          </div>
+          <span class="f-card-sub">隐私脱敏</span>
+        </div>
         <div class="f-report-text">{{ report.mood_summary }}</div>
         <div class="f-tags">
-          <t-tag v-for="(h, i) in report.highlights" :key="i" size="small" variant="light" theme="primary">
+          <span v-for="(h, i) in report.highlights" :key="i" class="f-tag-pill">
             {{ h }}
-          </t-tag>
+          </span>
         </div>
-        <div class="f-notice">{{ report.pending_notice }}</div>
+        <div class="f-notice">
+          <span class="f-notice-dot"></span>
+          <span>{{ report.pending_notice }}</span>
+        </div>
       </div>
     </div>
   </div>
@@ -329,7 +362,7 @@ async function addFamilyReminder() {
 .family-app {
   position: relative;
   height: 100%;
-  background: #f5f7fa;
+  background: linear-gradient(180deg, #fffaf4 0%, #f4f7fb 100%);
 }
 
 .family-scroll {
@@ -338,17 +371,18 @@ async function addFamilyReminder() {
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .family-hero {
-  background: linear-gradient(135deg, #fff8f0 0%, #ffffff 100%);
-  border: 1px solid #f2e4d4;
-  border-radius: 18px;
-  padding: 14px;
+  background: linear-gradient(145deg, #fff7ed 0%, #ffffff 65%, #f0f9ff 100%);
+  border: 1px solid rgba(249, 115, 22, 0.14);
+  border-radius: 22px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
 }
 
 .hero-row {
@@ -357,9 +391,23 @@ async function addFamilyReminder() {
   gap: 12px;
 }
 
+.f-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.f-avatar-img {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.18);
+}
+
 .f-avatar {
-  width: 46px;
-  height: 46px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   background: linear-gradient(135deg, #ff9a44, #ff7d00);
   color: #fff;
@@ -371,63 +419,178 @@ async function addFamilyReminder() {
   flex-shrink: 0;
 }
 
+.f-online-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #10b981;
+  border: 2px solid #ffffff;
+}
+
+.hero-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.hero-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .f-name {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 700;
-  color: #1f2329;
+  color: #1e293b;
+}
+
+.f-age-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #ea580c;
+  background: rgba(249, 115, 22, 0.1);
+  padding: 2px 8px;
+  border-radius: 999px;
 }
 
 .f-room {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
-  color: #646a73;
-  margin-top: 2px;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.f-status-tag {
+  color: #059669;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.1);
+  padding: 1px 7px;
+  border-radius: 999px;
 }
 
 .family-call-btn {
-  height: 44px;
+  height: 46px;
   border: none;
   border-radius: 999px;
-  background: linear-gradient(135deg, #00b42a, #009a29);
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
   color: #fff;
   font-size: 15px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   cursor: pointer;
-  box-shadow: 0 6px 16px rgba(0, 180, 42, 0.25);
+  box-shadow: 0 8px 20px rgba(16, 185, 129, 0.28);
 }
 
 .f-card {
   background: #ffffff;
-  border: 1px solid #eef0f4;
-  border-radius: 16px;
-  padding: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.05);
+  border-radius: 20px;
+  padding: 15px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.04);
+}
+
+.f-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .f-card-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 14px;
   font-weight: 700;
-  color: #1f2329;
+  color: #1e293b;
+}
+
+.f-card-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.f-icon-badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+
+.f-icon-badge.orange {
+  background: rgba(249, 115, 22, 0.12);
+  color: #f97316;
+}
+
+.f-icon-badge.blue {
+  background: rgba(59, 130, 246, 0.12);
+  color: #3b82f6;
+}
+
+.f-icon-badge.green {
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.f-sender-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid #eef2f6;
+  border-radius: 12px;
+  padding: 4px 10px;
+}
+
+.f-sender-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.f-sender-input {
+  flex: 1;
 }
 
 .f-input-row,
 .f-rem-row {
   display: flex;
   gap: 8px;
+  align-items: center;
+}
+
+.f-card :deep(.t-input) {
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.f-send-btn,
+.f-add-btn {
+  border-radius: 12px !important;
+  flex-shrink: 0;
 }
 
 .f-report-text {
   font-size: 13px;
-  color: #4e5969;
-  line-height: 1.5;
+  color: #475569;
+  line-height: 1.6;
+  background: #f8fafc;
+  padding: 10px 12px;
+  border-radius: 12px;
 }
 
 .f-tags {
@@ -436,12 +599,35 @@ async function addFamilyReminder() {
   gap: 6px;
 }
 
+.f-tag-pill {
+  font-size: 11px;
+  font-weight: 500;
+  color: #2563eb;
+  background: #eff6ff;
+  border: 1px solid rgba(37, 99, 235, 0.1);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
 .f-notice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font-size: 12px;
-  color: #3370ff;
-  background: #eef4ff;
-  padding: 8px 10px;
-  border-radius: 10px;
+  font-weight: 500;
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid rgba(16, 185, 129, 0.15);
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+
+.f-notice-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  flex-shrink: 0;
 }
 
 .phone-call-overlay {
