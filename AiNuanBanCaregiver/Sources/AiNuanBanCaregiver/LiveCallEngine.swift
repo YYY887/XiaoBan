@@ -23,6 +23,7 @@ final class LiveCallEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
     private var receiveTask: Task<Void, Never>?
 
     private let videoQueue = DispatchQueue(label: "ai.nuanban.cg.video")
+    private let audioSetupQueue = DispatchQueue(label: "ai.nuanban.cg.audioSetup")
     nonisolated(unsafe) private var lastFrameSentAt: CFAbsoluteTime = 0
     nonisolated(unsafe) private var isSendingVideoFrame = false
     private let ciContext = CIContext()
@@ -36,19 +37,23 @@ final class LiveCallEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
         let cleanBase = wsBase.hasSuffix("/") ? String(wsBase.dropLast()) : wsBase
         guard let url = URL(string: "\(cleanBase)/ws/call/\(elderId)/caregiver") else { return }
 
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
-        try? session.setActive(true)
-
         let task = URLSession.shared.webSocketTask(with: url)
         task.resume()
         wsTask = task
         isConnected = true
 
         sendJSON(["type": "callee-ready"])
-
-        setupAudioEngine()
         startReceiving(onRemoteHangup: onRemoteHangup)
+
+        audioSetupQueue.async { [weak self] in
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            try? session.setActive(true)
+            Task { @MainActor [weak self] in
+                guard let self, self.isConnected else { return }
+                self.setupAudioEngine()
+            }
+        }
     }
 
     private func setupAudioEngine() {
@@ -101,7 +106,15 @@ final class LiveCallEngine: NSObject, ObservableObject, AVCaptureVideoDataOutput
             playerNode = pNode
             playFormat = targetFormat
         } catch {
-            stop()
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, self.isConnected, self.engine == nil else { return }
+                try? eng.start()
+                pNode.play()
+                self.engine = eng
+                self.playerNode = pNode
+                self.playFormat = targetFormat
+            }
         }
     }
 

@@ -226,8 +226,15 @@ def answer_call(elder_id: str):
     caller = live.get("caller_name") or ""
     is_family = prev_status in ("calling_family", "ringing_elder_family", "in_call_family") or ("家人" in caller) or ("小宇" in caller)
     next_status = "in_call_family" if is_family else "in_call"
-    default_name = "外孙小宇" if is_family else "小李护理员"
-    return store.update_call_state(elder_id, next_status, caller or default_name)
+    # 若是由老人主动呼出，caller_name 原先存的是老人名；接通后对方姓名应切换为被叫方（外孙小宇 / 小李护理员）
+    if prev_status == "calling_family":
+        display_name = "外孙小宇"
+    elif prev_status == "calling_caregiver":
+        display_name = "小李护理员"
+    else:
+        default_name = "外孙小宇" if is_family else "小李护理员"
+        display_name = caller or default_name
+    return store.update_call_state(elder_id, next_status, display_name)
 
 
 @app.post("/api/call/{elder_id}/hangup")

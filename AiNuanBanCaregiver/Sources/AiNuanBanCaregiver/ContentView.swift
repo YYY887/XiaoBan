@@ -177,6 +177,7 @@ struct ContentView: View {
                     onToggleMute: { liveCall.toggleMute() },
                     onToggleVideo: { liveCall.toggleVideo() },
                     onAnswer: {
+                        RingtonePlayer.shared.stopRinging()
                         Task {
                             try? await APIClient.shared.answerCall(elderId: selectedElderId)
                             liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
@@ -888,9 +889,6 @@ struct ContentView: View {
                                 Button {
                                     Task {
                                         try? await APIClient.shared.callElder(elderId: selectedElderId)
-                                        liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
-                                            Task { await refreshAll() }
-                                        }
                                         await refreshAll()
                                     }
                                 } label: {
@@ -1232,9 +1230,6 @@ struct ContentView: View {
                             Button {
                                 Task {
                                     try? await APIClient.shared.callElder(elderId: selectedElderId, caller: "外孙小宇（家人）")
-                                    liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
-                                        Task { await refreshAll() }
-                                    }
                                     await refreshAll()
                                 }
                             } label: {
@@ -1250,9 +1245,6 @@ struct ContentView: View {
                             Button {
                                 Task {
                                     try? await APIClient.shared.callElder(elderId: selectedElderId, caller: "外孙小宇（家人）")
-                                    liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
-                                        Task { await refreshAll() }
-                                    }
                                     await refreshAll()
                                 }
                             } label: {
@@ -1728,7 +1720,14 @@ struct ContentView: View {
                 }
             }
 
-            if state.live_state.call_status == "idle" && liveCall.isConnected {
+            let cs = state.live_state.call_status
+            let shouldConnect = (roleMode == "caregiver" && cs == "in_call") || (roleMode == "family" && cs == "in_call_family")
+            if shouldConnect && !liveCall.isConnected {
+                RingtonePlayer.shared.stopRinging()
+                liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
+                    Task { await refreshAll() }
+                }
+            } else if cs == "idle" && liveCall.isConnected {
                 liveCall.stop()
             }
         } catch {

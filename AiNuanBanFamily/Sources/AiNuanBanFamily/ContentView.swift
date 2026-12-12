@@ -47,9 +47,6 @@ struct ContentView: View {
                             Button {
                                 Task {
                                     try? await APIClient.shared.callElder(elderId: selectedElderId, caller: senderName)
-                                    liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
-                                        Task { await refreshAll() }
-                                    }
                                     await refreshAll()
                                 }
                             } label: {
@@ -187,6 +184,7 @@ struct ContentView: View {
                     onToggleMute: { liveCall.toggleMute() },
                     onToggleVideo: { liveCall.toggleVideo() },
                     onAnswer: {
+                        FamilyRingtonePlayer.shared.stopRinging()
                         Task {
                             try? await APIClient.shared.answerCall(elderId: selectedElderId)
                             liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
@@ -237,7 +235,8 @@ struct ContentView: View {
         .task {
             await refreshAll()
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
+                let isRinging = (elderState?.live_state.call_status ?? "idle") != "idle"
+                try? await Task.sleep(for: .seconds(isRinging ? 1.2 : 2.5))
                 await refreshAll()
             }
         }
@@ -249,7 +248,12 @@ struct ContentView: View {
             let state = try await APIClient.shared.fetchElderState(elderId: selectedElderId)
             elderState = state
             report = try? await APIClient.shared.fetchReport(elderId: selectedElderId)
-            if state.live_state.call_status == "idle" && liveCall.isConnected {
+            if state.live_state.call_status == "in_call_family" && !liveCall.isConnected {
+                FamilyRingtonePlayer.shared.stopRinging()
+                liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
+                    Task { await refreshAll() }
+                }
+            } else if state.live_state.call_status == "idle" && liveCall.isConnected {
                 liveCall.stop()
             }
         } catch {

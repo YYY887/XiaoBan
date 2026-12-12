@@ -545,11 +545,16 @@ struct ContentView: View {
 
             // 护工/老人/家人全屏通话覆盖层
             if let callStatus = elderState?.live_state.call_status, callStatus != "idle" {
+                let isFamilyState = callStatus == "calling_family" || callStatus == "ringing_elder_family" || callStatus == "in_call_family"
+                let rawCaller = elderState?.live_state.caller_name ?? ""
+                let elderSelfName = elderState?.elder.name ?? ""
+                let resolvedCaller = isFamilyState
+                    ? "外孙小宇"
+                    : (callStatus == "calling_caregiver" || rawCaller.isEmpty || rawCaller == elderSelfName ? "小李护理员" : rawCaller)
                 IncomingCallOverlay(
-                    callerName: callStatus == "calling_caregiver"
-                        ? "小李护理员"
-                        : (callStatus == "calling_family" ? "家人亲属" : (elderState?.live_state.caller_name ?? "小李护理员")),
-                    elderSubtitle: "\(elderState?.elder.name ?? "") · \(elderState?.elder.room ?? "")",
+                    callerName: resolvedCaller,
+                    elderSubtitle: "\(elderSelfName) · \(elderState?.elder.room ?? "")",
+                    isFamilyCall: isFamilyState,
                     isRinging: callStatus == "ringing_elder" || callStatus == "ringing_elder_family",
                     isOutgoing: callStatus == "calling_caregiver" || callStatus == "calling_family",
                     isMuted: liveCall.isMuted,
@@ -563,6 +568,7 @@ struct ContentView: View {
                         liveCall.toggleVideo()
                     },
                     onAnswer: {
+                        ElderRingtonePlayer.shared.stopRinging()
                         Task {
                             try? await APIClient.shared.answerCall(elderId: selectedElderId)
                             liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
@@ -622,7 +628,8 @@ struct ContentView: View {
             }
             await loadInitial()
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(elderState == nil ? 1.0 : 3.0))
+                let isRingingOrCalling = (elderState?.live_state.call_status ?? "idle") != "idle"
+                try? await Task.sleep(for: .seconds(elderState == nil || isRingingOrCalling ? 1.2 : 2.5))
                 await refreshState()
             }
         }
@@ -673,9 +680,6 @@ struct ContentView: View {
                     showCallPicker = false
                     Task {
                         try? await APIClient.shared.callCaregiver(elderId: selectedElderId)
-                        liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
-                            Task { await refreshState() }
-                        }
                         await refreshState()
                     }
                 },
@@ -683,9 +687,6 @@ struct ContentView: View {
                     showCallPicker = false
                     Task {
                         try? await APIClient.shared.callFamily(elderId: selectedElderId)
-                        liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
-                            Task { await refreshState() }
-                        }
                         await refreshState()
                     }
                 }
@@ -777,7 +778,13 @@ struct ContentView: View {
             if statusBanner?.hasPrefix("无法连接") == true {
                 statusBanner = nil
             }
-            if state.live_state.call_status == "idle" && liveCall.isConnected {
+            let cs = state.live_state.call_status
+            if (cs == "in_call" || cs == "in_call_family") && !liveCall.isConnected {
+                ElderRingtonePlayer.shared.stopRinging()
+                liveCall.start(baseURL: APIClient.shared.baseURL, elderId: selectedElderId) {
+                    Task { await refreshState() }
+                }
+            } else if cs == "idle" && liveCall.isConnected {
                 liveCall.stop()
             }
             if let mUrl = state.live_state.music_url,
@@ -952,6 +959,7 @@ struct ContentView: View {
 struct IncomingCallOverlay: View {
     let callerName: String
     let elderSubtitle: String
+    let isFamilyCall: Bool
     let isRinging: Bool
     let isOutgoing: Bool
     let isMuted: Bool
@@ -1037,7 +1045,6 @@ struct IncomingCallOverlay: View {
 
             VStack {
                 // 顶部来源标签
-                let isFamilyCall = callerName.contains("家人") || callerName.contains("小宇")
                 HStack(spacing: 6) {
                     Image(systemName: isVideoEnabled || remoteVideoImage != nil ? "video.fill" : "phone.badge.waveform.fill")
                         .foregroundStyle(.green)
@@ -1073,7 +1080,7 @@ struct IncomingCallOverlay: View {
                                     .animation(.easeOut(duration: 1.6).delay(0.4).repeatForever(autoreverses: false), value: pulse)
                             }
 
-                            if let pImg = loadElderPortrait((callerName.contains("家人") || callerName.contains("小宇")) ? "family_xiaoyu" : "caregiver_li") {
+                            if let pImg = loadElderPortrait(isFamilyCall ? "family_xiaoyu" : "caregiver_li") {
                                 Image(uiImage: pImg)
                                     .resizable()
                                     .scaledToFill()
