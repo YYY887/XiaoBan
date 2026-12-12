@@ -27,6 +27,7 @@ final class AudioManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try? session.setActive(true)
+        try? session.overrideOutputAudioPort(.speaker)
         sessionConfigured = true
     }
 
@@ -205,6 +206,7 @@ final class ElderRingtonePlayer {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try? session.setActive(true)
+        try? session.overrideOutputAudioPort(.speaker)
         if let url = Bundle.module.url(forResource: "ringtone", withExtension: "mp3"),
            let p = try? AVAudioPlayer(contentsOf: url) {
             p.volume = 1.0
@@ -227,6 +229,7 @@ final class ElderRingtonePlayer {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try? session.setActive(true)
+        try? session.overrideOutputAudioPort(.speaker)
         if let url = Bundle.module.url(forResource: "msg_chime", withExtension: "mp3"),
            let p = try? AVAudioPlayer(contentsOf: url) {
             p.volume = 0.85

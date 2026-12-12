@@ -142,6 +142,7 @@ final class DoubaoRealtimeEngine: ObservableObject {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try? session.setActive(true)
+        try? session.overrideOutputAudioPort(.speaker)
 
         let eng = AVAudioEngine()
         let pNode = AVAudioPlayerNode()

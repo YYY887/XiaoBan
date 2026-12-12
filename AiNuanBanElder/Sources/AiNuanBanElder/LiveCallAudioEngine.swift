@@ -46,6 +46,7 @@ final class LiveCallAudioEngine: NSObject, ObservableObject, AVCaptureVideoDataO
             let session = AVAudioSession.sharedInstance()
             try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try? session.setActive(true)
+            try? session.overrideOutputAudioPort(.speaker)
             Task { @MainActor [weak self] in
                 guard let self, self.isConnected else { return }
                 self.setupAudioEngine()
@@ -101,6 +102,7 @@ final class LiveCallAudioEngine: NSObject, ObservableObject, AVCaptureVideoDataO
 
         do {
             try eng.start()
+            try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.speaker)
             pNode.play()
             engine = eng
             playerNode = pNode
@@ -111,6 +113,7 @@ final class LiveCallAudioEngine: NSObject, ObservableObject, AVCaptureVideoDataO
                 try? await Task.sleep(for: .milliseconds(250))
                 guard let self, self.isConnected, self.engine == nil else { return }
                 try? eng.start()
+                try? AVAudioSession.sharedInstance().overrideOutputAudioPort(.speaker)
                 pNode.play()
                 self.engine = eng
                 self.playerNode = pNode
