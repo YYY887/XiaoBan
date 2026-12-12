@@ -24,7 +24,6 @@ final class AudioManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var sessionConfigured = false
 
     func configureAudioSession() {
-        guard !sessionConfigured else { return }
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
         try? session.setActive(true)

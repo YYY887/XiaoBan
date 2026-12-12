@@ -134,7 +134,7 @@ async def bridge_doubao_realtime(client_ws: WebSocket, elder_id: str, mode: str 
 
             # 2. StartSession (event=100)
             sess_cfg = {
-                "asr": {"extra": {"end_smooth_window_ms": 600 if is_ptt else 1500}},
+                "asr": {"extra": {"end_smooth_window_ms": 600 if is_ptt else 800}},
                 "tts": {
                     "speaker": settings.DOUBAO_REALTIME_SPEAKER or "multi_female_tianmeitaozi_v3_uranus_bigtts",
                     "audio_config": {"channel": 1, "format": "pcm_s16le", "sample_rate": 24000},

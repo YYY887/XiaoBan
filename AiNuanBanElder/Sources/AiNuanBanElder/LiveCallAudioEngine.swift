@@ -84,9 +84,12 @@ final class LiveCallAudioEngine: NSObject, ObservableObject, AVCaptureVideoDataO
             if error == nil, let ch = outBuf.int16ChannelData?[0], outBuf.frameLength > 0 {
                 let data = Data(bytes: ch, count: Int(outBuf.frameLength) * 2)
                 let b64 = data.base64EncodedString()
-                Task { @MainActor in
-                    guard !self.isMuted else { return }
-                    self.sendJSON(["type": "audio_chunk", "data": b64])
+                if let json = try? JSONSerialization.data(withJSONObject: ["type": "audio_chunk", "data": b64]),
+                   let str = String(data: json, encoding: .utf8) {
+                    Task { @MainActor [weak self] in
+                        guard let self, !self.isMuted else { return }
+                        self.wsTask?.send(.string(str)) { _ in }
+                    }
                 }
             }
         }
