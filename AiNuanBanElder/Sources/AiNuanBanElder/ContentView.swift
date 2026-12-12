@@ -17,8 +17,10 @@ struct AvatarOrbView: View {
     let isRecording: Bool
     let isSpeaking: Bool
     let isThinking: Bool
+    var isConnecting: Bool = false
 
     private var ringColor: Color {
+        if isConnecting { return .indigo }
         if isRecording { return .green }
         if isThinking { return .cyan }
         if isSpeaking { return .orange }
@@ -26,7 +28,7 @@ struct AvatarOrbView: View {
     }
 
     var body: some View {
-        let active = isRecording || isSpeaking || isThinking
+        let active = isRecording || isSpeaking || isThinking || isConnecting
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !active)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let outerScale = active ? (1.0 + 0.07 * sin(t * 4.2)) : 1.0
@@ -35,7 +37,31 @@ struct AvatarOrbView: View {
             let thinkTilt: Double = isThinking ? 3.5 * sin(t * 2.8) : 0
 
             ZStack {
-                if isThinking {
+                if isConnecting {
+                    // 连接中：柔和流光光环与呼吸光晕
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [Color.cyan.opacity(0.28), Color.blue.opacity(0.08), .clear],
+                                center: .center,
+                                startRadius: 50,
+                                endRadius: 96
+                            )
+                        )
+                        .frame(width: 192, height: 192)
+                        .scaleEffect(1.0 + 0.09 * sin(t * 3.2))
+
+                    Circle()
+                        .stroke(
+                            AngularGradient(
+                                colors: [.clear, .cyan, .blue, .orange.opacity(0.6), .clear],
+                                center: .center
+                            ),
+                            style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
+                        )
+                        .frame(width: 160, height: 160)
+                        .rotationEffect(.degrees(t * 180))
+                } else if isThinking {
                     Circle()
                         .stroke(
                             AngularGradient(
@@ -229,7 +255,12 @@ struct ContentView: View {
 
                 // 顶部紧贴的小伴人物 Hero 区
                 VStack(spacing: -14) {
-                    AvatarOrbView(isRecording: audio.isRecording, isSpeaking: audio.isSpeaking, isThinking: isSending)
+                    AvatarOrbView(
+                        isRecording: audio.isRecording,
+                        isSpeaking: audio.isSpeaking,
+                        isThinking: isSending,
+                        isConnecting: elderState == nil
+                    )
 
                     HStack(spacing: 6) {
                         Circle()
@@ -389,7 +420,7 @@ struct ContentView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
                     } else {
-                        Text("正在连接小伴服务 (\(serverURL))…")
+                        Text("小伴已准备好，按住下方按钮就能跟我说话啦~")
                             .font(.body)
                             .foregroundStyle(.secondary)
                     }
@@ -679,12 +710,14 @@ struct ContentView: View {
     }
 
     private var ringColor: Color {
+        if elderState == nil { return .cyan }
         if audio.isRecording { return .green }
         if audio.isSpeaking { return .orange }
         return .blue
     }
 
     private var statusText: String {
+        if elderState == nil { return "连接中…" }
         if audio.isRecording { return "我在听，松手立即发送…" }
         if isSending { return "小伴正在思考…" }
         if audio.isSpeaking { return "小伴正在轻声播报…" }
