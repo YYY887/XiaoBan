@@ -39,28 +39,34 @@ final class LiveCallEngine: NSObject, ObservableObject, RoomDelegate {
 
         connectTask = Task { [weak self] in
             guard let self else { return }
-            do {
-                let (data, _) = try await URLSession.shared.data(from: tokenURL)
-                let resp = try JSONDecoder().decode(LiveKitTokenResponse.self, from: data)
-                guard !Task.isCancelled, self.isConnected else { return }
+            var attempt = 0
+            while !Task.isCancelled, self.isConnected {
+                attempt += 1
+                do {
+                    let (data, _) = try await URLSession.shared.data(from: tokenURL)
+                    let resp = try JSONDecoder().decode(LiveKitTokenResponse.self, from: data)
+                    guard !Task.isCancelled, self.isConnected else { return }
 
-                LiveKit.AudioManager.shared.audioSession.isSpeakerOutputPreferred = true
-                let lkRoom = Room(delegate: self)
-                self.room = lkRoom
+                    LiveKit.AudioManager.shared.audioSession.isSpeakerOutputPreferred = true
+                    let lkRoom = Room(delegate: self)
+                    self.room = lkRoom
 
-                try await lkRoom.connect(url: resp.url, token: resp.token)
-                guard !Task.isCancelled, self.isConnected else {
-                    await lkRoom.disconnect()
+                    try await lkRoom.connect(url: resp.url, token: resp.token)
+                    guard !Task.isCancelled, self.isConnected else {
+                        await lkRoom.disconnect()
+                        return
+                    }
+
+                    _ = try? await lkRoom.localParticipant.setMicrophone(enabled: !self.isMuted)
+                    if self.isVideoEnabled {
+                        _ = try? await lkRoom.localParticipant.setCamera(enabled: true)
+                    }
+                    self.syncTracks()
                     return
+                } catch {
+                    print("[LiveKit-Family] connect attempt \(attempt) error: \(error)")
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
                 }
-
-                _ = try? await lkRoom.localParticipant.setMicrophone(enabled: !self.isMuted)
-                if self.isVideoEnabled {
-                    _ = try? await lkRoom.localParticipant.setCamera(enabled: true)
-                }
-                self.syncTracks()
-            } catch {
-                print("[LiveKit-Family] connect error: \(error)")
             }
         }
     }
@@ -146,6 +152,17 @@ final class LiveCallEngine: NSObject, ObservableObject, RoomDelegate {
     nonisolated func room(_ room: Room, participantDidDisconnect participant: RemoteParticipant) {
         Task { @MainActor [weak self] in
             self?.syncTracks()
+        }
+    }
+
+    nonisolated func room(_ room: Room, didDisconnectWithError error: LiveKitError?) {
+        Task { @MainActor [weak self] in
+            guard let self, self.isConnected, error != nil else { return }
+            if let oldRoom = self.room, oldRoom === room {
+                self.room = nil
+                self.remoteVideoTrack = nil
+                self.localVideoTrack = nil
+            }
         }
     }
 }

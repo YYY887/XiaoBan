@@ -573,8 +573,24 @@ async def generate_proactive_message(
     return {"message": msg}
 
 
+_caregiver_chat_history: Dict[str, List[Dict[str, str]]] = {}
+_caregiver_last_elder: Dict[str, str] = {}
+
+
 async def execute_caregiver_command(
     elder_id: str, command: str, operator: str = "小李护理员"
+) -> Dict[str, Any]:
+    hist = _caregiver_chat_history.setdefault(operator, [])
+    res = await _execute_caregiver_command_impl(elder_id, command, operator, hist)
+    hist.append({"role": "user", "content": command.strip()})
+    hist.append({"role": "assistant", "content": res.get("ack", "")})
+    if len(hist) > 20:
+        _caregiver_chat_history[operator] = hist[-20:]
+    return res
+
+
+async def _execute_caregiver_command_impl(
+    elder_id: str, command: str, operator: str, history: List[Dict[str, str]]
 ) -> Dict[str, Any]:
     """
     护工端全局协同 Agent（具备管理全部入住老人的权限）：
@@ -611,10 +627,17 @@ async def execute_caregiver_command(
             "pushed_message": None,
         }
 
-    # 自动识别指令中点名的老人（支持跨人员直接管理）
-    target_elder = next((e for e in all_elders if e.name in cmd), None) or store.get_elder(elder_id)
+    # 自动识别指令中点名的老人（支持跨人员直接管理，支持用“她/他”延续上轮对话老人）
+    named_elder = next((e for e in all_elders if e.name in cmd), None)
+    if named_elder:
+        target_elder = named_elder
+    elif any(p in cmd for p in ["她", "他", "那位", "刚才"]) and operator in _caregiver_last_elder:
+        target_elder = store.get_elder(_caregiver_last_elder[operator]) or store.get_elder(elder_id)
+    else:
+        target_elder = store.get_elder(elder_id)
     if not target_elder:
         raise ValueError("Elder not found")
+    _caregiver_last_elder[operator] = target_elder.id
 
     actions_taken: List[str] = []
     overview = store.get_all_elders_overview()
@@ -699,6 +722,10 @@ async def execute_caregiver_command(
     )
     target_mems = "\n".join([f"- {m.value}" for m in store.list_memories(elder.id, active_only=True)])
 
+    history_text = "\n".join(
+        [f"{'护工' if h['role'] == 'user' else 'AI助手'}: {h['content']}" for h in history[-16:]]
+    )
+
     if settings.AI_API_KEY:
         sys_p = f"""你是养老院护工协同总管 Agent（拥有管理全部老人的权限）。护工（{operator}）正在与你对话。
 当前默认选中老人：{elder.name}（{elder.age}岁，{elder.room}）。
@@ -707,6 +734,9 @@ async def execute_caregiver_command(
 
 【全院老人实时状态】
 {overview_brief}
+
+【近期对话记忆（请务必结合上下文理解护工的连续对话、追问和指代）】
+{history_text or '暂无历史对话'}
 
 请判断护工意图并严格返回 JSON：
 - 如果护工只是普通提问/闲聊/咨询（如“你知道啥吗”“介绍一下张阿姨”），action_type 填 "query_answer"，在 agent_ack 中直接友好专业地回答，其他字段填 null。
